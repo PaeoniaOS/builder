@@ -1,0 +1,58 @@
+{
+  "schema": "dijun.fs_v2.erofs_super_v21_rules.v2.0",
+  "compressor_cli": "mkfs.erofs --workers=1 -b4096 -C65536 --uncompressed-alignblks=16 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
+  "erofs_utils_patches": [
+    "patches/0003-erofs-utils-1.9.4-fix-z_paramsets-init-order-for-compress-hints.patch",
+    "patches/0004-erofs-utils-1.9.4-per-inode-64k-tier0-align.patch"
+  ],
+  "pte_cont_contract": {
+    "page_size_bytes": 4096,
+    "large_folio_align_blocks": 16,
+    "large_folio_align_bytes": 65536,
+    "required_datalayout": "0 (EROFS_INODE_FLAT_PLAIN)",
+    "kernel_path": "fs/erofs/inode.c mapping_set_large_folios() -> fs/erofs/data.c iomap_readahead() -> ARM64 PTE_CONT",
+    "target_tier0_code_budget_mib": 650,
+    "minimum_super_headroom_gib": 2.0
+  },
+  "tiers": [
+    {
+      "id": "Tier-0",
+      "name": "64KB Large-Folio (PTE_CONT) Direct Mmap Core (~650 MB) & Pre-Compressed Exempt",
+      "pcluster_bytes": 0,
+      "align_blocks": 16,
+      "layout": "EROFS_INODE_FLAT_PLAIN (blkaddr % 16 == 0)",
+      "targets": [
+        "ld-musl-aarch64*.so*, linker64, libc.so, libc++.so, libhilog*, libipc_*, libbeget*, libutils.z.so",
+        "libark_jsruntime*.so, libark_jsoptimizer.so, libark_llvmcodegen.so, libarkruntime.so, libace_compatible*.z.so, stub.an, libarkweb*, libnweb*",
+        "librender_service*.z.so, lib2d_graphics*.z.so, libskia*.so, librosen*, libwm*, SceneBoard core .abc/.z.so & framework .abc",
+        "Mali/PanVK/Vulkan/Gallium/EGL/GLES/VDI/VPU full stack (libGLES_mali.so, libvulkan_*, libdijun_*, libdisplay_*_vdi*)",
+        "High-frequency camera/audio/telephony/input/security/Sidecar libs & core daemons",
+        "Pre-compressed media/packages (.png/.jpg/.webp/.mp4/.hap/.hsp/.apk/.erofs)"
+      ]
+    },
+    {
+      "id": "Tier-1a",
+      "name": "Remaining Executables & Kernel Modules",
+      "compressor_index": 0,
+      "compressor": "lz4hc,level=12",
+      "pcluster_bytes": 4096,
+      "align_blocks": 1
+    },
+    {
+      "id": "Tier-1b",
+      "name": "Remaining Shared Libraries & Bytecode",
+      "compressor_index": 0,
+      "compressor": "lz4hc,level=12",
+      "pcluster_bytes": 16384,
+      "align_blocks": 1
+    },
+    {
+      "id": "Tier-2",
+      "name": "Cold Static Assets (Fonts, ICU, AI Models, Configs)",
+      "compressor_index": 1,
+      "compressor": "zstd,level=15",
+      "pcluster_bytes": 65536,
+      "align_blocks": 1
+    }
+  ]
+}

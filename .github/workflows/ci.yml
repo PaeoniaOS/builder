@@ -1,0 +1,31 @@
+name: UniOHOS/builder CLI Tests & Hygiene Gate
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Hygiene & DCO Gate
+        run: python3 scripts/check_hygiene.py
+      - name: Run Builder Unit Tests & CLI Verification
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 -m uniohos_builder validate-device examples/dijun-reference.yaml
+          python3 -m uniohos_builder open-base-info
+          python3 -m uniohos_builder byof-plan --device examples/dijun-reference.yaml --dry-run
+          sh -n harness/hotbind_test_harness.sh
+          sh harness/hotbind_test_harness.sh --help >/dev/null
+          python3 -m py_compile fs-tools/tools/*.py

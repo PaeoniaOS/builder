@@ -1,0 +1,103 @@
+# Test fixture for uniohos-builder CLI; canonical device manifest lives in
+# https://github.com/UniOHOS/devices/blob/main/devices/xiaomi/dijun/device.yaml
+# SPDX-License-Identifier: Apache-2.0
+# UniOHOS Declarative Device Porting Recipe — Xiaomi 15S Pro (dijun / XRING O1)
+schema_version: "1.0"
+
+device:
+  vendor: "Xiaomi"
+  model: "Xiaomi 15S Pro"
+  codename: "dijun"
+  model_number: "25042PN24C"
+  form_factor: "phone"
+  arch: "arm64"
+
+soc:
+  family: "xiaomi-xring-o1"
+  cpu_clusters: "2x Cortex-X925 + 4x Cortex-A725 + 2x Cortex-A725 + 2x Cortex-A520"
+  bsp_repo: "UniOHOS-Devices/xiaomi-xring-o1-bsp"
+  bsp_profile: "xiaomi/dijun"
+  kernel_repo: "UniOHOS-Devices/xiaomi-xring-o1-kernel"
+
+compatibility:
+  core_min_version: "0.1.0"
+  builder_min_version: "0.1.0"
+
+engineering_stage: "stage-4"
+
+bootloader:
+  ab_slots: true
+  target_slot: "b"
+
+kernel:
+  version: "6.18.65"
+  branch: "main"
+  tag: "v0.1.0"
+  dtbo_target: "6.18.21-os4.0.5.0/dtbo/entry05_id090f0000_rev0.dts"
+  lz4p_ultra: true
+  custom_kmods:
+    - "dijun_hmos_vip_bridge"
+    - "dijun_rekernel_hmos"
+    - "dijun_pps_smartfv_unlock"
+
+display:
+  driver: "xring-drm-dpu-vdi-d1p"
+  resolution: "3200x1440"
+  max_refresh_hz: 120
+  ltpo: true
+  dpi: 640
+  dp_alt_mode: "4K60"
+
+gpu:
+  hardware: "Arm Immortalis-G925 MC16"
+  primary_engine: "mali-hybris-g925"
+  tpidr_el0_trampoline: true
+  fallback_mesa_driver: "panvk"
+
+sidecar:
+  enabled: true
+  bionic_api_level: 35
+  services:
+    - "vpu_vc8000_8k_omx"
+    - "npu_xring_6core_rpc"
+    - "camera_isp_hald8_color_lut"
+    - "ril_mtk_t800_5g_dualsim"
+
+selinux:
+  target_mode: "enforcing"
+  two_stage_boot_done: true
+  zero_neverallow: true
+
+power:
+  charge_bypass_percent: 80
+  standby_cpu_budget_pct: 1.0
+
+safety:
+  oled_bri_zero_guard: true
+  untouched_bootchain_partitions:
+    - "xloader_a"
+    - "xloader_b"
+    - "bl2_a"
+    - "bl2_b"
+    - "uefi_a"
+    - "uefi_b"
+    - "tee_a"
+    - "tee_b"
+    - "gpt"
+  ufs_readonly_partitions:
+    - "persist"
+    - "modem_a"
+    - "modem_b"
+    - "nvram"
+    - "nvdata"
+    - "nvcfg"
+    - "protect1"
+    - "protect2"
+
+byof_inputs:
+  zero_remote_blobs: true
+  local_partitions:
+    - "vendor_a"
+    - "odm_a"
+    - "vendor_boot_a"
+    - "dtbo_a"
