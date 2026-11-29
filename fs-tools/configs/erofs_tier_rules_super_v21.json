@@ -1,10 +1,7 @@
 {
   "schema": "dijun.fs_v2.erofs_super_v21_rules.v2.0",
   "compressor_cli": "mkfs.erofs --workers=1 -b4096 -C65536 --uncompressed-alignblks=16 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
-  "erofs_utils_patches": [
-    "patches/0003-erofs-utils-1.9.4-fix-z_paramsets-init-order-for-compress-hints.patch",
-    "patches/0004-erofs-utils-1.9.4-per-inode-64k-tier0-align.patch"
-  ],
+  "erofs_utils_patches": [],
   "pte_cont_contract": {
     "page_size_bytes": 4096,
     "large_folio_align_blocks": 16,

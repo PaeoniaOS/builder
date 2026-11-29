@@ -29,3 +29,8 @@ jobs:
           sh -n harness/hotbind_test_harness.sh
           sh harness/hotbind_test_harness.sh --help >/dev/null
           python3 -m py_compile fs-tools/tools/*.py
+          mkdir -p build
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -Ifs-tools/tools fs-tools/tools/dijun_fs_v2_tool.c -o build/dijun_fs_v2_tool
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -Ifs-tools/tools fs-tools/tests/test_fs_v2_suite.c -pthread -o build/test_fs_v2_suite
+          ./build/test_fs_v2_suite
+          rm -f build/dijun_fs_v2_tool build/test_fs_v2_suite

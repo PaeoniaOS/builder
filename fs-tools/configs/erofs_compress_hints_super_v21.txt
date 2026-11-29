@@ -19,7 +19,7 @@
 0 ^/?(.*/)?mali_hybris/.*\.so(\.[0-9]+)*$
 # 5) High-frequency ability/bundle/arkdata/camera/audio/telephony/input/security/sidecar libs & core daemons
 0 ^/?(.*/)?(libabilityms\.z\.so|libbms\.z\.so|libarkdata_db_core\.z\.so|libmedialibrary_data_extension\.z\.so|libcamera_(daemon|service|framework).*\.so|libips_core\.so|libaudio_(policy|service|renderer|capturer|client).*\.so|libtelephony_.*\.so|libril_.*\.so|libbt_.*\.so|libwifi_.*\.so|libmmi[_-].*\.so|libmultimodal.*\.so|libinputmethod.*\.so|libpowermgr.*\.so|libxpowerservice.*\.so|libbattery.*\.so|libhuks.*\.so|libuserauth.*\.so|libfingerprint.*\.so|libfaceid.*\.so)$
-0 ^/?((system|vendor)/)?s?bin/(init|samgr|render_service|foundation|appspawn|nwebspawn|cjappspawn|storage_daemon|hilogd|hdf_devmgr|audio_server|camera_service|multimodalinput|accountmgr|param_watcher|dijun_sidecar_init|dijun_ril_bridge|dijun_xring_perf_daemon|dijun_smart_chg_daemon|dijun_sovereign_daemon|dijun_typec_audio_router)$
+0 ^/?((system|vendor)/)?s?bin/(init|samgr|render_service|foundation|appspawn|nwebspawn|cjappspawn|storage_daemon|hilogd|hdf_devmgr|audio_server|camera_service|multimodalinput|accountmgr|param_watcher|dijun_sidecar_init|dijun_ril_bridge|dijun_xring_perf_daemon|dijun_smart_chg_daemon|dijun_typec_audio_router)$
 # 6) Truly pre-compressed media, archives & nested EROFS containers (exempt from recompression)
 0 ^/?.*\.(png|jpg|jpeg|webp|gif|heic|heif|avif|mp4|mkv|webm|mov|m4a|mp3|aac|ogg|flac|opus|zip|gz|xz|zst|lz4|bz2|7z|erofs|apk|apex)$
 # Tier-1a (4KB alg 0 = lz4hc,12): remaining executables & kernel modules (.ko)

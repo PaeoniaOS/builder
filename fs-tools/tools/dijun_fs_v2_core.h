@@ -257,7 +257,7 @@ static inline bool dijun_v2_is_super_tier0_hot(const char *norm_path, const char
         "audio_server", "camera_service", "multimodalinput", "accountmgr",
         "param_watcher", "dijun_sidecar_init", "dijun_ril_bridge",
         "dijun_xring_perf_daemon", "dijun_smart_chg_daemon",
-        "dijun_sovereign_daemon", "dijun_typec_audio_router"
+        "dijun_typec_audio_router"
     };
     static const char *const hot_prefixes[] = {
         "ld-musl-aarch64", "linker64", "libc.so", "libc++.so",

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
 # 单子系统 MS_BIND 热挂载测试工装（内环快速验证，零全量 super 重打）
 #
 # 核心安全与兼容铁律：

@@ -35,9 +35,10 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 REPO = ROOT.parents[2]
 
-PAT_MKFS = ROOT / "out/host-tools/mkfs.erofs"
-PAT_DUMP = ROOT / "out/host-tools/dump.erofs"
-STOCK_FSCK = REPO / "uniohos-tools/erofs-utils/bin/fsck.erofs"
+_EROFS_DIR = Path(os.environ.get("UNIOHOS_EROFS_BIN", str(ROOT / "out/host-tools")))
+PAT_MKFS = _EROFS_DIR / "mkfs.erofs" if (_EROFS_DIR / "mkfs.erofs").is_file() else Path(shutil.which("mkfs.erofs") or "/usr/bin/mkfs.erofs")
+PAT_DUMP = _EROFS_DIR / "dump.erofs" if (_EROFS_DIR / "dump.erofs").is_file() else Path(shutil.which("dump.erofs") or "/usr/bin/dump.erofs")
+STOCK_FSCK = Path(os.environ.get("UNIOHOS_FSCK_EROFS", shutil.which("fsck.erofs") or str(REPO / "uniohos-tools/erofs-utils/bin/fsck.erofs")))
 
 # Real Wave 4.8 manifests and frozen EROFS sources (strictly read-only)
 W48_DIR = REPO / "local-build/phase5-wave4.8-20261128"
@@ -156,10 +157,7 @@ def write_rules_json() -> None:
             "-zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking "
             "--compress-hints=configs/erofs_compress_hints_super_v21.txt"
         ),
-        "erofs_utils_patches": [
-            "patches/0003-erofs-utils-1.9.4-fix-z_paramsets-init-order-for-compress-hints.patch",
-            "patches/0004-erofs-utils-1.9.4-per-inode-64k-tier0-align.patch",
-        ],
+        "erofs_utils_patches": [],
         "pte_cont_contract": {
             "page_size_bytes": 4096,
             "large_folio_align_blocks": 16,
