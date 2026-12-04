@@ -3,15 +3,15 @@
 # SPDX-License-Identifier: MIT
 """
 dijun Topic 11 v2.0 64KB Large-Folio (PTE_CONT) EROFS Packer, Alignment Verifier,
-and Real Wave 4.8 Manifest-Based super v2.1 Capacity Accounting Tool.
+and Real Manifest-Based super v2.1 Capacity Accounting Tool.
 
-Strictly NO_LOCK: 100% pure offline.
+Offline-only: 100% pure offline.
 Validates:
   1. super v2.1 (~650 MB Tier-0 64KB aligned FLAT_PLAIN + Tier-1 lz4hc,12 + Tier-2 64KB zstd,15):
      - Every Tier-0 regular file has Layout=0 (EROFS_INODE_FLAT_PLAIN) and phys_blkaddr % 16 == 0
      - Stock unmodified fsck.erofs --extract 100% byte-for-byte SHA-256 roundtrip match
      - 2-round deterministic build R1 == R2
-     - Exact super v2.1 capacity accounting against real Wave 4.8 manifests confirming headroom >= 2.0 GiB
+     - Exact super v2.1 capacity accounting against real manifests confirming headroom >= 2.0 GiB
   2. External container (/data/dijun-ext/*.erofs, BACKED_BY_FILE + FUSE_PASSTHROUGH):
      - Dedicated Tier-0 64KB alignment (libart.so, boot-*.oat/.vdex, libhwui.so, libvulkan.so, libandroid_runtime.so)
      - Every Tier-0 regular file has Layout=0 and phys_blkaddr % 16 == 0
@@ -40,7 +40,7 @@ PAT_MKFS = _EROFS_DIR / "mkfs.erofs" if (_EROFS_DIR / "mkfs.erofs").is_file() el
 PAT_DUMP = _EROFS_DIR / "dump.erofs" if (_EROFS_DIR / "dump.erofs").is_file() else Path(shutil.which("dump.erofs") or "/usr/bin/dump.erofs")
 STOCK_FSCK = Path(os.environ.get("UNIOHOS_FSCK_EROFS", shutil.which("fsck.erofs") or str(REPO / "uniohos-tools/erofs-utils/bin/fsck.erofs")))
 
-# Real Wave 4.8 manifests and frozen EROFS sources (strictly read-only)
+# Real manifests and frozen EROFS sources (strictly read-only)
 W48_DIR = REPO / "local-build/phase5-wave4.8-20261128"
 W48_MANIFEST_DIR = W48_DIR / "verify/manifests"
 W48_SUPER_REPORT = W48_DIR / "verify/super_wave4_8_report.json"
@@ -267,7 +267,7 @@ def classify_with_hints(path: str, rules: list[tuple[int, int, re.Pattern[str]]]
 
 def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     """
-    Exact byte-level super v2.1 capacity accounting using real Wave 4.8 TSV manifests
+    Exact byte-level super v2.1 capacity accounting using real TSV manifests
     and real super_wave4_8_report.json / summary_erofs_wave4_8.json.
     """
     super_rep = json.loads(W48_SUPER_REPORT.read_text(encoding="utf-8"))
@@ -277,15 +277,15 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     group_max_bytes = int(super_rep["group_max_bytes"])  # 11,263,803,392 B (10,742.0 MiB)
     reserve_64m = int(super_rep["reserve_board_budget_bytes"])  # 67,108,864 B
 
-    # Pre-compressed media/package extensions (already uncompressed in Wave 4.8 images)
+    # Pre-compressed media/package extensions (already uncompressed in the reference baseline images)
     precomp_exts = {
         ".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".avif",
         ".mp4", ".mkv", ".webm", ".mov", ".m4a", ".mp3", ".aac", ".ogg", ".flac", ".opus",
         ".zip", ".gz", ".xz", ".zst", ".lz4", ".bz2", ".7z", ".erofs", ".hap", ".hsp", ".apk", ".apex",
     }
 
-    # Empirical compression ratios measured on real dijun HarmonyOS 207.0.0.115 & Wave 4.8 slices
-    # (Wave 4.8 baseline uses uniform lz4hc on compressible files ~0.50 ratio; Tier-2 zstd,15 ~0.35)
+    # Empirical compression ratios measured on real dijun HarmonyOS 207.0.0.115 & slices
+    # (baseline uses uniform lz4hc on compressible files ~0.50 ratio; Tier-2 zstd,15 ~0.35)
     W48_BASELINE_CODE_RATIO = 0.50
     TIER1_LZ4HC_RATIO = 0.52
     TIER2_ZSTD15_RATIO = 0.36
@@ -399,7 +399,7 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     # - chip_prod_b: 3,765,338,112 B (3,590.9 MiB) -> 1,800 MiB (3-gate Kirin dead-blob prune)
     # - anco_hmos_b: 916,934,656 B (874.5 MiB) -> 4,096 B (empty Kirin tree shell)
     # - vendor_dlkm_b: 22,462,464 B (21.4 MiB) -> 35 MiB (193 runtime .ko incl. 15 newly awakened silicon drivers)
-    # - cust_b / version_b / patch_b / preload_b: unchanged from Wave 4.8
+    # - cust_b / version_b / patch_b / preload_b: unchanged from the reference baseline
     other_parts = {
         "chip_prod_b": {
             "wave48_actual_bytes": int(erofs_sum["partitions"]["chip_prod"]["size_bytes"]),
@@ -419,17 +419,17 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
         "cust_b": {
             "wave48_actual_bytes": int(erofs_sum["partitions"]["cust"]["size_bytes"]),
             "v21_projected_bytes": int(erofs_sum["partitions"]["cust"]["size_bytes"]),
-            "note": "Unchanged from Wave 4.8",
+            "note": "Unchanged from the reference baseline",
         },
         "version_b": {
             "wave48_actual_bytes": int(erofs_sum["partitions"]["version"]["size_bytes"]),
             "v21_projected_bytes": int(erofs_sum["partitions"]["version"]["size_bytes"]),
-            "note": "Unchanged from Wave 4.8",
+            "note": "Unchanged from the reference baseline",
         },
         "patch_b": {
             "wave48_actual_bytes": int(erofs_sum["partitions"]["patch"]["size_bytes"]),
             "v21_projected_bytes": int(erofs_sum["partitions"]["patch"]["size_bytes"]),
-            "note": "Unchanged from Wave 4.8",
+            "note": "Unchanged from the reference baseline",
         },
         "preload_b": {
             "wave48_actual_bytes": int(erofs_sum["partitions"]["preload"]["size_bytes"]),
@@ -447,7 +447,7 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     effective_tier0_code_raw = total_tier0_code_raw + triad_mali_hot_bytes
 
     v21_logical_sum = sum(p["v21_projected_bytes"] for p in part_stats.values())
-    # Account for LP alignment overhead (~6 MiB matching Wave 4.8 last_extent_end - logical_sum = 6.16 MiB)
+    # Account for LP alignment overhead (~6 MiB matching the reference baseline last_extent_end - logical_sum = 6.16 MiB)
     lp_align_overhead = 8 * 1024 * 1024
     raw_headroom_bytes = group_max_bytes - v21_logical_sum - lp_align_overhead
     net_headroom_after_64m_bytes = raw_headroom_bytes - reserve_64m
@@ -634,7 +634,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="dijun-erofs-v2-verify-") as tmp:
         work_dir = Path(tmp)
 
-        # 2. Assemble real super v2.1 slice (extracted from frozen Wave 4.1/4.8 artifacts)
+        # 2. Assemble real super v2.1 slice (extracted from frozen baseline/4.8 artifacts)
         super_root = work_dir / "super_slice"
         super_root.mkdir(parents=True, exist_ok=True)
 

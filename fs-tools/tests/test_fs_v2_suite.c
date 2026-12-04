@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /*
- * Comprehensive Host Test Suite for Post-Wave 4.8 Topic 11 v2.0 Filesystem & 64KB EROFS Upgrade
+ * Comprehensive Host Test Suite for v2.0 Filesystem & 64KB EROFS Upgrade
  * Must pass cleanly under:
  *   1. Normal (-O2)
  *   2. ASan + UBSan + LSan (-fsanitize=address,undefined)

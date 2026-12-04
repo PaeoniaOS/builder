@@ -15,37 +15,49 @@ from .yaml_loader import load_recipe
 
 
 def build_track_a_spec(arch: str = "arm64") -> dict[str, Any]:
+    if arch == "x86_64":
+        stage2 = "Stage 2 (Graphical Bring-up via Mesa RADV/ANV/Iris/llvmpipe)"
+        mesa_comp = "Open-source Mesa 3D Vulkan/GLES (RADV / ANV / Iris / llvmpipe)"
+    else:
+        stage2 = "Stage 2 (Graphical Bring-up via Mesa PanVK/Turnip)"
+        mesa_comp = "Open-source Mesa 3D Vulkan/GLES (PanVK for Arm Mali/Immortalis, Turnip for Qualcomm Adreno, llvmpipe fallback)"
     return {
         "approach": "Approach A (Pure Open-Source OpenHarmony Base)",
         "artifact_name": f"uniohos-open-base-{arch}.erofs",
         "license": "Apache-2.0",
         "upstream_baseline": "OpenHarmony 5.1 / 6.0 Standard System",
-        "prebuilt_release_status": "recipe_ready_ci_release_planned",
+        "prebuilt_release_status": "specification_only_recipes_planned",
         "proprietary_blobs_bytes": 0,
         "public_redistribution_allowed": True,
-        "supported_stages": ["Stage 1 (Minimal Boot)", "Stage 2 (Graphical Bring-up via Mesa PanVK/Turnip)"],
+        "supported_stages": ["Stage 1 (Minimal Boot)", stage2],
         "components": [
             "OpenHarmony Musl libc, init, samgr, hilog, hdf_devmgr, hdc",
             "UniOHOS/core early-bringup + generic DRM/KMS composer_vdi & buffer_vdi",
-            "Open-source Mesa 3D Vulkan/GLES (PanVK for Arm Valhall, Turnip for Qualcomm Adreno)",
+            mesa_comp,
             "Critical modem/calibration partition ro,norecovery protection",
         ],
     }
 
 
-def build_byof_plan(recipe: dict[str, Any]) -> dict[str, Any]:
+def build_byof_plan(recipe: dict[str, Any], dry_run: bool = True) -> dict[str, Any]:
     dev = recipe["device"]
     soc = recipe["soc"]
     kern = recipe["kernel"]
     gpu = recipe["gpu"]
     byof = recipe["byof_inputs"]
     safety = recipe["safety"]
+    boot = recipe["bootloader"]
+    pwr = recipe["power"]
     profile = soc.get("bsp_profile", dev["codename"])
     overlay_repo = soc.get("device_overlay_repo", "")
     overlay_desc = f" + overlay {overlay_repo}" if overlay_repo else f" (profile={profile})"
     model_label = dev["model"] if dev["model"].lower().startswith(dev["vendor"].lower()) else f"{dev['vendor']} {dev['model']}"
+    target_slot = boot.get("target_slot") if boot.get("ab_slots") else None
+    slot_desc = f"slot _{target_slot}" if target_slot else "non-A/B target partition layout"
+    bypass_pct = pwr.get("charge_bypass_percent")
+    bypass_note = f" (charge bypass={bypass_pct}%)" if bypass_pct is not None else ""
     return {
-        "mode": "DRY_RUN_NO_LOCK",
+        "mode": "dry_run" if dry_run else "plan_only",
         "approach": "Approach B (Zero-Blob Local BYOF Synthesis)",
         "remote_blob_downloads": 0,
         "device": f"{model_label} ({dev['codename']})",
@@ -53,7 +65,7 @@ def build_byof_plan(recipe: dict[str, Any]) -> dict[str, Any]:
         "bsp_profile": profile,
         "device_overlay_repo": overlay_repo or None,
         "engineering_stage": recipe["engineering_stage"],
-        "target_slot": recipe["bootloader"]["target_slot"],
+        "target_slot": target_slot,
         "steps": [
             {
                 "step": 1,
@@ -77,13 +89,13 @@ def build_byof_plan(recipe: dict[str, Any]) -> dict[str, Any]:
             {
                 "step": 4,
                 "name": "pack_tiered_erofs_and_selinux",
-                "action": "Synthesize local 64KB PTE_CONT Tier-0 EROFS via fs-tools + two-stage SELinux Enforcing=1 policy (neverallow == 0)",
+                "action": "Synthesize local 64KB PTE_CONT Tier-0 EROFS via fs-tools + SELinux Enforcing=1 policy (Day-0 or two-stage, neverallow == 0)",
                 "ufs_readonly_guards": safety.get("ufs_readonly_partitions", []),
             },
             {
                 "step": 5,
                 "name": "emit_non_destructive_slot_plan",
-                "action": f"Emit local test manifest targeting slot _{recipe['bootloader']['target_slot']} (charge bypass={recipe['power']['charge_bypass_percent']}%)",
+                "action": f"Emit local test manifest targeting {slot_desc}{bypass_note}",
             },
         ],
     }
@@ -135,7 +147,7 @@ def cmd_byof_plan(args: argparse.Namespace) -> int:
         for err in errors:
             print(f"FAIL: {err}", file=sys.stderr)
         return 1
-    plan = build_byof_plan(recipe)
+    plan = build_byof_plan(recipe, dry_run=bool(args.dry_run))
     if args.json:
         print(json.dumps(plan, ensure_ascii=False, indent=2))
     else:

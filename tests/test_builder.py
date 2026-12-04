@@ -24,7 +24,7 @@ class TestUniOhosBuilder(unittest.TestCase):
     def setUp(self) -> None:
         self.ref_yaml = os.path.join(ROOT, "examples", "dijun-reference.yaml")
 
-    def test_validate_reference_stage4_device(self) -> None:
+    def test_validate_reference_device(self) -> None:
         recipe = load_recipe(self.ref_yaml)
         errors = validate_device_recipe(recipe)
         self.assertEqual(errors, [])
@@ -38,6 +38,44 @@ class TestUniOhosBuilder(unittest.TestCase):
         recipe["soc"]["device_overlay_repo"] = "UniOHOS-Devices/xiaomi-xring-tablet-overlay"
         self.assertEqual(validate_device_recipe(recipe), [])
 
+    def test_stage4_day0_enforcing_pc_without_ab_or_bypass(self) -> None:
+        recipe = {
+            "schema_version": "1.0",
+            "device": {
+                "vendor": "Example",
+                "model": "Open Laptop",
+                "codename": "open_laptop",
+                "form_factor": "laptop",
+                "arch": "x86_64",
+            },
+            "soc": {
+                "family": "x86_64-generic",
+                "bsp_repo": "UniOHOS-Devices/example-x86-bsp",
+                "kernel_repo": "UniOHOS-Devices/example-x86-kernel",
+            },
+            "compatibility": {"core_min_version": "0.1.0", "builder_min_version": "0.1.0"},
+            "engineering_stage": "stage-4",
+            "bootloader": {"ab_slots": False},
+            "kernel": {"version": "6.18", "branch": "main", "tag": "v0.1.0", "custom_kmods": []},
+            "display": {"driver": "drm-kms", "resolution": "1920x1080", "max_refresh_hz": 60, "dpi": 96},
+            "gpu": {"hardware": "Mesa GPU", "primary_engine": "mesa-radv", "fallback_mesa_driver": "radv"},
+            "sidecar": {"enabled": False, "services": []},
+            "selinux": {"target_mode": "enforcing", "enforcement_model": "day-0", "zero_neverallow": True},
+            "power": {"standby_cpu_budget_pct": 0.5},
+            "safety": {},
+            "byof_inputs": {"zero_remote_blobs": True, "local_partitions": []},
+        }
+        self.assertEqual(validate_device_recipe(recipe), [])
+
+    def test_stage4_rejects_permissive_selinux(self) -> None:
+        recipe = copy.deepcopy(load_recipe(self.ref_yaml))
+        recipe["engineering_stage"] = "stage-4"
+        recipe["selinux"]["target_mode"] = "permissive"
+        recipe["selinux"]["enforcement_model"] = "permissive"
+        recipe["selinux"]["two_stage_boot_done"] = False
+        errors = validate_device_recipe(recipe)
+        self.assertTrue(any("stage-4" in e for e in errors))
+
     def test_rejects_remote_blobs_or_neverallow(self) -> None:
         recipe = copy.deepcopy(load_recipe(self.ref_yaml))
         recipe["byof_inputs"]["zero_remote_blobs"] = False
@@ -45,15 +83,25 @@ class TestUniOhosBuilder(unittest.TestCase):
         errors = validate_device_recipe(recipe)
         self.assertGreaterEqual(len(errors), 2)
 
-    def test_open_base_info_zero_blobs(self) -> None:
-        out = subprocess.check_output(
+    def test_open_base_info_zero_blobs_and_arch_aware(self) -> None:
+        out_arm = subprocess.check_output(
             [sys.executable, "-m", "uniohos_builder", "open-base-info", "--json"],
             cwd=ROOT,
             text=True,
         )
-        data = json.loads(out)
-        self.assertEqual(data["proprietary_blobs_bytes"], 0)
-        self.assertTrue(data["public_redistribution_allowed"])
+        data_arm = json.loads(out_arm)
+        self.assertEqual(data_arm["proprietary_blobs_bytes"], 0)
+        self.assertTrue(data_arm["public_redistribution_allowed"])
+        self.assertEqual(data_arm["prebuilt_release_status"], "specification_only_recipes_planned")
+
+        out_x86 = subprocess.check_output(
+            [sys.executable, "-m", "uniohos_builder", "open-base-info", "--arch", "x86_64", "--json"],
+            cwd=ROOT,
+            text=True,
+        )
+        data_x86 = json.loads(out_x86)
+        self.assertIn("RADV", " ".join(data_x86["components"]))
+        self.assertNotIn("PanVK", " ".join(data_x86["components"]))
 
     def test_byof_plan_dry_run(self) -> None:
         out = subprocess.check_output(
@@ -62,6 +110,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         plan = json.loads(out)
+        self.assertEqual(plan["mode"], "dry_run")
         self.assertEqual(plan["remote_blob_downloads"], 0)
         self.assertEqual(len(plan["steps"]), 5)
 

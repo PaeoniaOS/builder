@@ -23,14 +23,14 @@ compatibility:
   core_min_version: "0.1.0"
   builder_min_version: "0.1.0"
 
-engineering_stage: "stage-4"
+engineering_stage: "stage-3"
 
 bootloader:
   ab_slots: true
   target_slot: "b"
 
 kernel:
-  version: "6.18.65"
+  version: "6.18.32"
   branch: "main"
   tag: "v0.1.0"
   dtbo_target: "6.18.21-os4.0.5.0/dtbo/entry05_id090f0000_rev0.dts"
@@ -42,7 +42,7 @@ kernel:
 
 display:
   driver: "xring-drm-dpu-vdi-d1p"
-  resolution: "3200x1440"
+  resolution: "1440x3200"
   max_refresh_hz: 120
   ltpo: true
   dpi: 640
@@ -58,14 +58,15 @@ sidecar:
   enabled: true
   bionic_api_level: 35
   services:
-    - "vpu_vc8000_8k_omx"
+    - "vpu_vc9000_8k_omx"
     - "npu_xring_6core_rpc"
     - "camera_isp_hald8_color_lut"
     - "ril_mtk_t800_5g_dualsim"
 
 selinux:
   target_mode: "enforcing"
-  two_stage_boot_done: true
+  enforcement_model: "day-0"
+  two_stage_boot_done: false
   zero_neverallow: true
 
 power:

@@ -83,8 +83,12 @@ def validate_device_recipe(recipe: dict[str, Any], schema_path: str | None = Non
 
     if recipe.get("engineering_stage") == "stage-4":
         selinux = recipe.get("selinux", {})
-        if selinux.get("target_mode") != "enforcing" or not selinux.get("two_stage_boot_done"):
-            errors.append("$.selinux: stage-4 requires two-stage SELinux enforcing mode")
+        model = selinux.get("enforcement_model")
+        enforcing_ok = selinux.get("target_mode") == "enforcing" and (
+            model == "day-0" or bool(selinux.get("two_stage_boot_done"))
+        )
+        if not enforcing_ok:
+            errors.append("$.selinux: stage-4 requires SELinux enforcing mode (day-0 or two-stage boot)")
         pwr = recipe.get("power", {})
         if float(pwr.get("standby_cpu_budget_pct", 99.0)) > 1.0:
             errors.append("$.power.standby_cpu_budget_pct: stage-4 requires <= 1.0% standby CPU")
