@@ -2,13 +2,29 @@
 
 # UniOHOS/builder
 
+[![CI](https://github.com/UniOHOS/builder/actions/workflows/ci.yml/badge.svg)](https://github.com/UniOHOS/builder/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/UniOHOS/builder?include_prereleases&label=Release)](https://github.com/UniOHOS/builder/releases) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-2563eb)](LICENSE) [![Docs Portal](https://img.shields.io/badge/Docs-UniOHOS_Portal-0A59F7)](https://uniohos.github.io/docs/tools/builder)
+
 **Device Recipe Validator, BYOF Synthesis Planner, Filesystem Tooling (`fs-tools`), and Hotbind Test Harness**
 
+> **Official Documentation**: [Builder & BYOF Guide — UniOHOS Docs Portal](https://uniohos.github.io/docs/tools/builder)  
 > **Early Development & Compliance**: UniOHOS is under active development and interfaces may change. Public repositories contain source code, recipes, and documentation only (no proprietary firmware or prebuilt commercial images); see [`LEGAL.md`](https://github.com/UniOHOS/.github/blob/main/LEGAL.md) for full compliance and non-affiliation terms.
 
 ---
 
-## Core Capabilities
+## 1. Repository Layout
+
+| Directory / File | Role |
+| :--- | :--- |
+| [`uniohos_builder/`](uniohos_builder/) | Python CLI package (`validate-device`, `open-base-info`, `byof-plan`) with zero third-party dependencies. |
+| [`schemas/device.schema.json`](schemas/device.schema.json) | Canonical JSON Schema (`draft/2020-12`) for `UniOHOS/devices` device recipes. |
+| [`examples/`](examples/) | Reference declarative recipes (such as `dijun-reference.yaml`). |
+| [`fs-tools/`](fs-tools/) | Single-source `64KB PTE_CONT` Tier-0 EROFS packer (`erofs_v2_64k_packer.py`), `HMFS` UAPI `ioctl` headers, and C filesystem helpers. |
+| [`harness/`](harness/) | Single-subsystem `MS_BIND` [`hotbind_test_harness.sh`](harness/hotbind_test_harness.sh) (`--dry-run` by default). |
+| [`tests/`](tests/) & [`scripts/`](scripts/) | Unit tests (`test_builder.py`) and repository compliance gate (`check_hygiene.py`). |
+
+---
+
+## 2. Core Capabilities & Hygiene Contract
 
 1. **Declarative `device.yaml` Validation (`validate-device`)**:
    Validates device recipes from [`UniOHOS/devices`](https://github.com/UniOHOS/devices) against [`schemas/device.schema.json`](schemas/device.schema.json), checking `zero_remote_blobs == true`, `zero_neverallow == true`, and multi-form-factor fields (phone, tablet, laptop, SBC; multi-device `bsp_profile`, optional `device_overlay_repo`, `dtbo_target`).
@@ -19,14 +35,14 @@
 4. **Storage & Hotbind Tooling (`fs-tools/` & `harness/`)**:
    Single source for generic `64KB PTE_CONT` Tier-0 EROFS packing rules (`erofs_v2_64k_packer.py`), user-space `HMFS` UAPI `ioctl` headers, and the single-subsystem `MS_BIND` `hotbind_test_harness.sh` (`--dry-run` by default). Device-specific `fstab` and mount scripts live in `UniOHOS-Devices/<vendor>-<soc>-bsp/profiles/<vendor>/<codename>/fs/`.
 
----
-
-## R3.5.2 Dual-Slot & Windows Batch Hygiene Contract
+### R3.5.2 Dual-Slot & Windows Batch Hygiene Contract
 
 - Board flasher kits support `_a`/`_b` slot selection, physical-partition-first ordering (`super` flashed last), and `--skip-recovery`.
 - Windows `.bat`/`.cmd` scripts strictly enforce pure 7-bit ASCII, zero UTF-8 BOM, strict `CRLF`, zero `chcp 65001`, and zero quoted `set /p` caret escapes.
 
-## Quick Start
+---
+
+## 3. Quick Start (30-Second CLI & Tests)
 
 ```bash
 pip install -e .
@@ -45,7 +61,17 @@ python3 -m unittest discover -s tests -v
 python3 scripts/check_hygiene.py
 ```
 
-## License & Compliance
+---
+
+## 4. Upstream & Downstream Ecosystem
+
+- **Official Documentation Portal**: [Builder & BYOF Reference](https://uniohos.github.io/docs/tools/builder)
+- **Validated Device Manifests**: [`UniOHOS/devices`](https://github.com/UniOHOS/devices)
+- **Runtime & Silicon Consumers**: [`UniOHOS/core`](https://github.com/UniOHOS/core) and [`UniOHOS-Devices/xiaomi-xring-o1-bsp`](https://github.com/UniOHOS-Devices/xiaomi-xring-o1-bsp)
+
+---
+
+## 5. License & Compliance
 
 - Licensed under the [Apache License, Version 2.0](LICENSE) (selected utility headers/sources under `fs-tools/` carry compatible `MIT` or dual `Apache-2.0 OR (GPL-2.0-only WITH Linux-syscall-note)` SPDX headers).
 - **Compliance & Contributing**: Source and configuration only (zero proprietary binaries); commits require DCO 1.1 sign-off (`git commit -s`). See [`LEGAL.md`](https://github.com/UniOHOS/.github/blob/main/LEGAL.md) and [`CONTRIBUTING.md`](https://github.com/UniOHOS/.github/blob/main/CONTRIBUTING.md).

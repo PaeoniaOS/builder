@@ -2,16 +2,32 @@
 
 # UniOHOS/builder
 
+[![CI 状态](https://github.com/UniOHOS/builder/actions/workflows/ci.yml/badge.svg)](https://github.com/UniOHOS/builder/actions/workflows/ci.yml) [![最新版本](https://img.shields.io/github/v/release/UniOHOS/builder?include_prereleases&label=Release)](https://github.com/UniOHOS/builder/releases) [![开源许可证: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-2563eb)](LICENSE) [![官方文档站](https://img.shields.io/badge/Docs-UniOHOS_Portal-0A59F7)](https://uniohos.github.io/docs/zh/tools/builder)
+
 **UniOHOS 机型配方校验、本地 BYOF 合成规划、文件系统工具链（`fs-tools`）与真机热调夹具**
 
+> **官方文档专题**：[Builder 构建与 BYOF 规划文档 — UniOHOS 文档站](https://uniohos.github.io/docs/zh/tools/builder)  
 > **开发阶段与合规说明**：UniOHOS 处于早期迭代阶段，接口与目录结构仍可能调整。公开仓库仅存放开源代码、构建配方与文档，不托管任何闭源固件或商业预编译镜像；完整合规与非官方关联说明见 [`LEGAL.zh-CN.md`](https://github.com/UniOHOS/.github/blob/main/LEGAL.zh-CN.md)。
 
 ---
 
-## 核心功能
+## 1. 仓库目录结构
+
+| 目录 / 文件 | 核心职责 |
+| :--- | :--- |
+| [`uniohos_builder/`](uniohos_builder/) | 零第三方依赖 Python CLI 包（`validate-device`、`open-base-info`、`byof-plan`）。 |
+| [`schemas/device.schema.json`](schemas/device.schema.json) | 面向 [`UniOHOS/devices`](https://github.com/UniOHOS/devices) 的声明式机型 JSON Schema（`draft/2020-12`）。 |
+| [`examples/`](examples/) | 参考声明式机型配方示例（如 `dijun-reference.yaml`）。 |
+| [`fs-tools/`](fs-tools/) | 通用 `64KB PTE_CONT` Tier-0 EROFS 打包规则（`erofs_v2_64k_packer.py`）、`HMFS` UAPI `ioctl` 头文件与 C 文件系统工具。 |
+| [`harness/`](harness/) | 单子系统 `MS_BIND` 热挂载夹具 [`hotbind_test_harness.sh`](harness/hotbind_test_harness.sh)（默认 `--dry-run`）。 |
+| [`tests/`](tests/) 与 [`scripts/`](scripts/) | 单元测试套件（`test_builder.py`）与仓库卫生门禁（`check_hygiene.py`）。 |
+
+---
+
+## 2. 核心功能与工程契约
 
 1. **声明式机型配方校验（`validate-device`）**：
-   依据 [`schemas/device.schema.json`](schemas/device.schema.json) 校验 [`UniOHOS/devices`](https://github.com/UniOHOS/devices) 中的机型配方，核验零远程闭源下载、策略合规项，并支持手机、平板、笔记本、开发板及同芯片多机型字段（`bsp_profile`、可选 `device_overlay_repo`、`dtbo_target`）。
+   依据 [`schemas/device.schema.json`](schemas/device.schema.json) 校验 [`UniOHOS/devices`](https://github.com/UniOHOS/devices) 中的机型配方，核验零远程闭源下载（`zero_remote_blobs == true`）、策略零冲突（`zero_neverallow == true`），并支持手机、平板、笔记本、开发板及同芯片多机型字段（`bsp_profile`、可选 `device_overlay_repo`、`dtbo_target`）。
 2. **方式 A：纯开源 OpenHarmony 基座规格（`open-base-info`）**：
    输出 `Apache-2.0` 的 `uniohos-open-base-<arch>.erofs` 构建规格清单（支持 `arm64` 与 `x86_64`）；完整构建配方与预编译测试镜像计划在后续版本发布。
 3. **方式 B：本地 BYOF 固件合成规划（`byof-plan`）**：
@@ -19,9 +35,14 @@
 4. **文件系统工具链与真机热调夹具（`fs-tools/` 与 `harness/`）**：
    统一维护通用 `64KB PTE_CONT` Tier-0 EROFS 打包与对齐规则（`erofs_v2_64k_packer.py`）、用户态 `HMFS` UAPI `ioctl` 头文件，以及单子系统 `MS_BIND` 热挂载验证夹具 `harness/hotbind_test_harness.sh`（默认 `--dry-run`）。板级 `fstab` 与挂载脚本位于 `UniOHOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。
 
+### R3.5.2 双槽线刷与 Windows 批处理纯 ASCII 契约
+
+- 板级线刷套件原生支持 `_a`/`_b` 槽位选择、物理分区优先刷写（`super` 最后刷入）以及 `--skip-recovery`。
+- Windows `.bat`/`.cmd` 批处理脚本强制执行 100% 纯 7-bit ASCII、零 UTF-8 BOM、严格 `CRLF` 换行、禁用 `chcp 65001` 与禁用引号内 `set /p` `^` 转义字符。
+
 ---
 
-## 快速上手
+## 3. 快速上手（30 秒 CLI 与单测）
 
 ```bash
 pip install -e .
@@ -40,7 +61,17 @@ python3 -m unittest discover -s tests -v
 python3 scripts/check_hygiene.py
 ```
 
-## 开源许可证与合规
+---
+
+## 4. 上下游协同与关联仓库
+
+- **官方文档站点**：[Builder 构建与 BYOF 规划专题](https://uniohos.github.io/docs/zh/tools/builder)
+- **声明式机型总表**：[`UniOHOS/devices`](https://github.com/UniOHOS/devices)
+- **核心运行态与芯片仓**：[`UniOHOS/core`](https://github.com/UniOHOS/core) 与 [`UniOHOS-Devices/xiaomi-xring-o1-bsp`](https://github.com/UniOHOS-Devices/xiaomi-xring-o1-bsp)
+
+---
+
+## 5. 开源许可证与合规
 
 - 采用 [Apache License, Version 2.0](LICENSE) 开源发布（`fs-tools/` 中部分工具源码/头文件带有兼容的 `MIT` 或双许可 `Apache-2.0 OR (GPL-2.0-only WITH Linux-syscall-note)` SPDX 声明）。
 - **开源合规与贡献**：仅接收纯文本源码与配置（不含任何闭源固件或编译二进制），提交须附带 DCO 1.1 签名（`git commit -s`），详见 [`LEGAL.zh-CN.md`](https://github.com/UniOHOS/.github/blob/main/LEGAL.zh-CN.md) 与 [`CONTRIBUTING.zh-CN.md`](https://github.com/UniOHOS/.github/blob/main/CONTRIBUTING.zh-CN.md)。
