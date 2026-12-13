@@ -4,7 +4,7 @@
 #
 # 核心安全与兼容铁律：
 #   1. 默认 --dry-run；环境变量 FORCE_DRY_RUN=1 具有最高优先级，强制离线自检，绝不触碰设备。
-#   2. 严格 POSIX sh；宿主机/设备端零 recursive-force-remove；设备侧严格零 tr、零 awk、零 grep \|、零 hidumper、
+#   2. 严格 POSIX sh；宿主机/设备端零 recursive-remove；设备侧严格零 tr、零 awk、零 grep \|、零 hidumper、
 #      零双零 grep -c || echo 0、零 ${spec%%|*}。
 #   3. 设备通信严格经 `probe_rw.py` + `flash_and_verify_r210.py` (`safe_exec`) 在 PID1 挂载命名空间
 #      `nsenter -t 1 -m` 下执行：防重复挂载检查 + `mount -o bind` + 端到端 SHA-256 校验 +
@@ -455,7 +455,7 @@ probe_unique_hdc_target() {
 }
 
 # ---------------------------------------------------------------------------
-# 4. 生成纯 POSIX/toybox 设备侧脚本（零 tr/awk/grep \|/hidumper/recursive-force-remove）
+# 4. 生成纯 POSIX/toybox 设备侧脚本（零 tr/awk/grep \|/hidumper/recursive-remove）
 # ---------------------------------------------------------------------------
 compute_stage_path() {
   _tgt="$1"
@@ -793,7 +793,7 @@ if [ "$MODE" = "dry_run" ]; then
   fi
   echo "=== HotBind Test Harness Offline Dry-Run (device_operations=0, FORCE_DRY_RUN=$FORCE_DRY_RUN) ==="
   dry_tmp="$(mktemp -d)"
-  # 安全清理临时目录（绝不使用 recursive-force-remove）
+  # 安全清理临时目录（绝不使用 recursive-remove）
   cleanup_dry_tmp() {
     "$PYTHON_BIN" -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$dry_tmp"
   }

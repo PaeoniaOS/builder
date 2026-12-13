@@ -166,7 +166,7 @@ static inline dijun_v2_l1_status_t dijun_v2_l1_verify_lz4_legacy(
 
 /* =========================================================================
  * 2. Layer 2 & 4: 64KB Large-Folio (PTE_CONT) EROFS Classifier
- *    - Profile 0: super v2.1 (~650 MB Tier-0 64KB-aligned direct mmap)
+ *    - Profile 0: super v2.1 (~650 MB Tier-0 unencoded direct mmap, align_blocks=1)
  *    - Profile 1: /data/dijun-ext/<name>.erofs external container (libart/oat/vdex)
  * ========================================================================= */
 #define DIJUN_EROFS_BLK_BYTES       4096U
@@ -179,7 +179,7 @@ typedef enum {
 } dijun_erofs_profile_t;
 
 typedef enum {
-    DIJUN_V2_EROFS_TIER0_PLAIN_64K = 0, /* 0B pcluster, FLAT_PLAIN, blkaddr % 16 == 0 */
+    DIJUN_V2_EROFS_TIER0_PLAIN_64K = 0, /* 0B pcluster, unencoded FLAT_PLAIN/INLINE, align_blocks=1 */
     DIJUN_V2_EROFS_TIER1_FAST4K = 1,    /* 4KB pcluster, alg 0 (lz4hc,12): bin & .ko */
     DIJUN_V2_EROFS_TIER1_CODE16K = 2,   /* 16KB pcluster, alg 0 (lz4hc,12): regular libs/.abc */
     DIJUN_V2_EROFS_TIER2_COLD64K = 3    /* 64KB pcluster, alg 1 (zstd,15): fonts/models/cfgs */
@@ -189,7 +189,7 @@ typedef struct {
     dijun_v2_erofs_tier_t tier;
     uint32_t pcluster_bytes;
     uint32_t alg_index;
-    uint32_t align_blocks; /* 16 (64KB) for Tier-0, 1 (4KB) for compressed */
+    uint32_t align_blocks; /* 1 (4KB) across all tiers since FS P0-1 retired --uncompressed-alignblks=16 */
     bool require_flat_plain;
     const char *tier_name;
     const char *reason;
@@ -200,13 +200,13 @@ static inline bool dijun_v2_check_64k_block_aligned(uint64_t phys_blkaddr)
     return (phys_blkaddr % (uint64_t)DIJUN_EROFS_PTE_CONT_BLKS) == 0ULL;
 }
 
-static inline bool dijun_v2_is_precompressed_ext(const char *ext)
+static inline bool dijun_v2_is_precompressed_ext_for_profile(
+    const char *ext, dijun_erofs_profile_t profile)
 {
     static const char *const media_exts[] = {
         "png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "avif",
         "mp4", "mkv", "webm", "mov", "m4a", "mp3", "aac", "ogg", "flac", "opus",
-        "zip", "gz", "xz", "zst", "lz4", "bz2", "7z", "erofs",
-        "hap", "hsp", "apk", "apex"
+        "zip", "gz", "xz", "zst", "lz4", "bz2", "7z", "erofs", "apex"
     };
     size_t i;
     if (!ext)
@@ -215,7 +215,17 @@ static inline bool dijun_v2_is_precompressed_ext(const char *ext)
         if (dijun_v2_ascii_strcasecmp(ext, media_exts[i]) == 0)
             return true;
     }
+    /* FS P0-2: container .apk/.jar hold ZIP_STORED payloads and move to Tier-1b 16KB lz4hc */
+    if (profile == DIJUN_EROFS_PROFILE_SUPER_V21 &&
+        dijun_v2_ascii_strcasecmp(ext, "apk") == 0) {
+        return true;
+    }
     return false;
+}
+
+static inline bool dijun_v2_is_precompressed_ext(const char *ext)
+{
+    return dijun_v2_is_precompressed_ext_for_profile(ext, DIJUN_EROFS_PROFILE_SUPER_V21);
 }
 
 static inline bool dijun_v2_path_in_bin_dir(const char *norm_path)
@@ -246,7 +256,7 @@ static inline bool dijun_v2_is_code_or_exec_ext(const char *base, const char *ex
 
 /*
  * Super v2.1 expanded Tier-0 (~650 MB hot code / runtime / GPU / SceneBoard / Sidecar).
- * Excludes legacy Kirin container-vendor/hisilicon dead blobs slated for pruning.
+ * Excludes legacy Kirin container_vendor/hisilicon dead blobs slated for pruning.
  */
 static inline bool dijun_v2_is_super_tier0_hot(const char *norm_path, const char *base,
                                                const char *ext)
@@ -288,8 +298,8 @@ static inline bool dijun_v2_is_super_tier0_hot(const char *norm_path, const char
     };
     size_t i;
 
-    /* Never promote Kirin legacy container-vendor or bisheng dead blobs into Tier-0 */
-    if (strstr(norm_path, "container-vendor/") != NULL ||
+    /* Never promote Kirin legacy container_vendor or bisheng dead blobs into Tier-0 */
+    if (strstr(norm_path, "container_vendor/") != NULL ||
         dijun_v2_contains_ci(base, "bisheng") ||
         dijun_v2_contains_ci(base, "maleoon") ||
         dijun_v2_contains_ci(base, "hvgr")) {
@@ -344,7 +354,7 @@ static inline bool dijun_v2_is_container_tier0_hot(const char *norm_path, const 
                                                    const char *ext)
 {
     static const char *const cont_prefixes[] = {
-        "linker64", "libc.so", "libc++.so", "libm.so", "libdl.so",
+        "linker64", "libc.so", "libc++.so", "libm.so", "libdl.so", "libselinux.so",
         "libart.so", "libartbase.so", "libartpalette", "libdexfile.so",
         "libopenjdk", "libnativebridge", "libandroid_runtime",
         "libbinder.so", "libbinder_ndk.so", "libhwui.so", "libskia",
@@ -410,27 +420,27 @@ static inline int dijun_v2_erofs_classify_path(
         out->tier = DIJUN_V2_EROFS_TIER0_PLAIN_64K;
         out->pcluster_bytes = 0;
         out->alg_index = 0;
-        out->align_blocks = DIJUN_EROFS_PTE_CONT_BLKS;
+        out->align_blocks = 1;
         out->require_flat_plain = true;
         out->tier_name = (profile == DIJUN_EROFS_PROFILE_SUPER_V21)
                              ? "TIER0_SUPER_64K_PTE_CONT"
                              : "TIER0_CONTAINER_64K_PTE_CONT";
-        out->reason = "uncompressed_64k_aligned_iomap_large_folio";
+        out->reason = "uncompressed_iomap_large_folio_no_lba_pad";
         return 0;
     }
 
-    if (dijun_v2_is_precompressed_ext(ext)) {
+    if (dijun_v2_is_precompressed_ext_for_profile(ext, profile)) {
         out->tier = DIJUN_V2_EROFS_TIER0_PLAIN_64K;
         out->pcluster_bytes = 0;
         out->alg_index = 0;
-        out->align_blocks = DIJUN_EROFS_PTE_CONT_BLKS;
+        out->align_blocks = 1;
         out->require_flat_plain = true;
-        out->tier_name = "TIER0_PRECOMPRESSED_64K_EXEMPT";
-        out->reason = "already_compressed_media_or_pkg_64k_aligned";
+        out->tier_name = "TIER0_PRECOMPRESSED_EXEMPT";
+        out->reason = "already_compressed_media_or_pkg_no_lba_pad";
         return 0;
     }
 
-    /* Tier-1a: Kernel modules (.ko) & executables in bin/sbin -> 4KB lz4hc,12 */
+    /* Tier-1a: Kernel modules (.ko) & executables in bin/sbin (incl. fsck.f2fs/mkfs.f2fs) -> 4KB lz4hc */
     if ((ext && dijun_v2_ascii_strcasecmp(ext, "ko") == 0) ||
         (!ext && dijun_v2_path_in_bin_dir(p)) ||
         (dijun_v2_path_in_bin_dir(p) && ext &&
@@ -448,15 +458,21 @@ static inline int dijun_v2_erofs_classify_path(
         return 0;
     }
 
-    /* Tier-1b: Regular shared libs & bytecode -> 16KB lz4hc,12 */
-    if (dijun_v2_is_code_or_exec_ext(base, ext)) {
+    /* Tier-1b: ZIP_STORED packages (.hap/.hsp in super, .apk/.jar in container), shared libs & bytecode -> 16KB lz4hc */
+    if (dijun_v2_is_code_or_exec_ext(base, ext) ||
+        (ext && profile == DIJUN_EROFS_PROFILE_SUPER_V21 &&
+         (dijun_v2_ascii_strcasecmp(ext, "hap") == 0 ||
+          dijun_v2_ascii_strcasecmp(ext, "hsp") == 0)) ||
+        (ext && profile == DIJUN_EROFS_PROFILE_CONTAINER_V2 &&
+         (dijun_v2_ascii_strcasecmp(ext, "apk") == 0 ||
+          dijun_v2_ascii_strcasecmp(ext, "jar") == 0))) {
         out->tier = DIJUN_V2_EROFS_TIER1_CODE16K;
         out->pcluster_bytes = 16384;
         out->alg_index = 0;
         out->align_blocks = 1;
         out->require_flat_plain = false;
         out->tier_name = "TIER1_LIB_ABC_16K_LZ4HC12";
-        out->reason = "code_and_bytecode_16k_lz4hc12";
+        out->reason = "code_pkg_and_bytecode_16k_lz4hc";
         return 0;
     }
 

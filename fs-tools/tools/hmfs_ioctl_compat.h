@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 OR (GPL-2.0-only WITH Linux-syscall-note) */
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * HarmonyOS HMFS ioctl semantic compatibility layer for mainline Linux 6.18 F2FS.
  *

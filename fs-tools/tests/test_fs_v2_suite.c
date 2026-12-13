@@ -408,7 +408,7 @@ static void test_erofs_64k_classifier_both_profiles(void)
 {
     dijun_v2_erofs_match_t m;
 
-    /* Super v2.1 Tier-0 expanded core (~650 MB): must require 16-block (64KB) FLAT_PLAIN */
+    /* Super v2.1 Tier-0 expanded core (~650 MB): unencoded FLAT_PLAIN/INLINE, align_blocks=1 (FS P0-1 retired --uncompressed-alignblks=16) */
     const char *super_t0[] = {
         "/system/lib/ld-musl-aarch64.so.1",
         "/system/lib64/platformsdk/libark_jsruntime.so",
@@ -428,12 +428,41 @@ static void test_erofs_64k_classifier_both_profiles(void)
     for (size_t i = 0; i < sizeof(super_t0) / sizeof(super_t0[0]); i++) {
         assert(dijun_v2_erofs_classify_path(super_t0[i], DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
         assert(m.tier == DIJUN_V2_EROFS_TIER0_PLAIN_64K);
-        assert(m.pcluster_bytes == 0 && m.align_blocks == 16 && m.require_flat_plain);
+        assert(m.pcluster_bytes == 0 && m.align_blocks == 1 && m.require_flat_plain);
     }
 
-    /* Dead Kirin container-vendor / bisheng blobs must NOT be promoted into Tier-0 */
+    /* FS P0-1: fsck.f2fs & mkfs.f2fs MUST NOT be promoted into Tier-0 (must stay Tier-1a 4KB lz4hc) */
+    const char *f2fs_tools[] = {
+        "/vendor/bin/fsck.f2fs",
+        "/vendor/bin/mkfs.f2fs",
+        "/system/bin/fsck.f2fs",
+        "/system/bin/mkfs.f2fs"
+    };
+    for (size_t i = 0; i < sizeof(f2fs_tools) / sizeof(f2fs_tools[0]); i++) {
+        assert(dijun_v2_erofs_classify_path(f2fs_tools[i], DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
+        assert(m.tier == DIJUN_V2_EROFS_TIER1_FAST4K && m.pcluster_bytes == 4096 &&
+               m.alg_index == 0 && m.align_blocks == 1 && !m.require_flat_plain);
+    }
+
+    /* ZIP_STORED HarmonyOS .hap/.hsp move to Tier-1b 16KB lz4hc */
+    assert(dijun_v2_erofs_classify_path("/system/app/Camera/Camera.hap",
+                                        DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
+    assert(m.tier == DIJUN_V2_EROFS_TIER1_CODE16K && m.pcluster_bytes == 16384 &&
+           m.alg_index == 0 && m.align_blocks == 1);
+    assert(dijun_v2_erofs_classify_path("/system/app/Shared/shared.hsp",
+                                        DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
+    assert(m.tier == DIJUN_V2_EROFS_TIER1_CODE16K && m.pcluster_bytes == 16384 &&
+           m.alg_index == 0 && m.align_blocks == 1);
+
+    /* Truly pre-compressed media stays unencoded with zero 64KB LBA padding (align_blocks == 1) */
+    assert(dijun_v2_erofs_classify_path("/sys_prod/media/wallpaper.png",
+                                        DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
+    assert(m.tier == DIJUN_V2_EROFS_TIER0_PLAIN_64K && m.pcluster_bytes == 0 &&
+           m.align_blocks == 1);
+
+    /* Dead Kirin container_vendor / bisheng blobs must NOT be promoted into Tier-0 */
     assert(dijun_v2_erofs_classify_path(
-               "/vendor/container-vendor/vendor/lib64/libbishenggpucompiler_v500.so",
+               "/vendor/container_vendor/vendor/lib64/libbishenggpucompiler_v500.so",
                DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
     assert(m.tier == DIJUN_V2_EROFS_TIER1_CODE16K && m.align_blocks == 1);
 
@@ -450,7 +479,7 @@ static void test_erofs_64k_classifier_both_profiles(void)
                                         DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
     assert(m.tier == DIJUN_V2_EROFS_TIER2_COLD64K && m.pcluster_bytes == 65536 && m.alg_index == 1);
 
-    /* External Container (/data/dijun-ext/<name>.erofs) Tier-0 64KB alignment */
+    /* External Container (/data/dijun-ext/<name>.erofs) Tier-0 unencoded (align_blocks == 1) */
     const char *cont_t0[] = {
         "/apex/com.android.art/lib64/libart.so",
         "/system/lib64/libandroid_runtime.so",
@@ -462,8 +491,21 @@ static void test_erofs_64k_classifier_both_profiles(void)
     };
     for (size_t i = 0; i < sizeof(cont_t0) / sizeof(cont_t0[0]); i++) {
         assert(dijun_v2_erofs_classify_path(cont_t0[i], DIJUN_EROFS_PROFILE_CONTAINER_V2, &m) == 0);
-        assert(m.tier == DIJUN_V2_EROFS_TIER0_PLAIN_64K && m.align_blocks == 16 && m.require_flat_plain);
+        assert(m.tier == DIJUN_V2_EROFS_TIER0_PLAIN_64K && m.align_blocks == 1 && m.require_flat_plain);
     }
+
+    /* FS P0-2: container .apk & .jar move out of Tier-0 to Tier-1b 16KB lz4hc; libselinux.so stays Tier-0 */
+    assert(dijun_v2_erofs_classify_path("/system/lib64/libselinux.so",
+                                        DIJUN_EROFS_PROFILE_CONTAINER_V2, &m) == 0);
+    assert(m.tier == DIJUN_V2_EROFS_TIER0_PLAIN_64K && m.pcluster_bytes == 0 && m.align_blocks == 1);
+    assert(dijun_v2_erofs_classify_path("/system/priv-app/GmsCore/GmsCore.apk",
+                                        DIJUN_EROFS_PROFILE_CONTAINER_V2, &m) == 0);
+    assert(m.tier == DIJUN_V2_EROFS_TIER1_CODE16K && m.pcluster_bytes == 16384 &&
+           m.alg_index == 0 && m.align_blocks == 1);
+    assert(dijun_v2_erofs_classify_path("/system/framework/framework.jar",
+                                        DIJUN_EROFS_PROFILE_CONTAINER_V2, &m) == 0);
+    assert(m.tier == DIJUN_V2_EROFS_TIER1_CODE16K && m.pcluster_bytes == 16384 &&
+           m.alg_index == 0 && m.align_blocks == 1);
 
     assert(dijun_v2_erofs_classify_path("/system/lib64/libmediandk_aux.so",
                                         DIJUN_EROFS_PROFILE_CONTAINER_V2, &m) == 0);
@@ -581,10 +623,10 @@ static void *mt_v2_worker(void *p)
         dijun_v2_erofs_match_t m;
         assert(dijun_v2_erofs_classify_path("/system/lib64/platformsdk/libark_jsruntime.so",
                                             DIJUN_EROFS_PROFILE_SUPER_V21, &m) == 0);
-        assert(m.align_blocks == 16 && m.require_flat_plain);
+        assert(m.align_blocks == 1 && m.require_flat_plain);
         assert(dijun_v2_erofs_classify_path("/apex/com.android.art/lib64/libart.so",
                                             DIJUN_EROFS_PROFILE_CONTAINER_V2, &m) == 0);
-        assert(m.align_blocks == 16 && m.require_flat_plain);
+        assert(m.align_blocks == 1 && m.require_flat_plain);
 
         assert(dijun_f2fs_v2_validate_mount_spec(DIJUN_V2_VFS_MS_NOATIME, good_v2) ==
                DIJUN_F2FS_V2_VALID);

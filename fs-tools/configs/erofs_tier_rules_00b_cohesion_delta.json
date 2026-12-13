@@ -1,0 +1,82 @@
+{
+  "schema": "dijun.fs_v2.erofs_tier_rules_00b_cohesion_delta.v1",
+  "milestone": "Wave-4.9H-00B-Storage-Cohesion",
+  "base_rules": "bsp/fs-v2/configs/erofs_tier_rules_super_v21.json",
+  "base_hints": "bsp/fs-v2/configs/erofs_compress_hints_super_v21.txt",
+  "erofs_v2_64k_packer_unchanged": false,
+  "uncompressed_alignblks_retired": true,
+  "p0_1_note": "align_blocks reduced 16 -> 1 after retiring patch 0004 (--uncompressed-alignblks=16); nested .erofs files remain unencoded (pcluster_bytes=0) for BACKED_BY_FILE direct mount until P1-3 unpacking.",
+  "userdata_f2fs_v2_zero_compression_unchanged": true,
+  "cohesion_summary": {
+    "target_partition": "vendor_b",
+    "raw_assets_total_bytes": 15843520,
+    "raw_assets_total_mib": 15.11,
+    "zero_data_dijun_ext_boot_dependency": true,
+    "optional_external_only": [
+      "/data/dijun-ext/anco_os4_gms_rootfs.erofs"
+    ]
+  },
+  "tier0_64k_direct_backed_by_file_entries": [
+    {
+      "vendor_path": "/vendor/etc/sidecar/npu_runtime.erofs",
+      "overlay_rel": "vendor_b/etc/sidecar/npu_runtime.erofs",
+      "bytes": 10293248,
+      "sha256": "80c8b4058f98dc39f6ac05a1b0a54360174fbfa5058efbd7fd4383e6cc20407f",
+      "tier": "Tier-0",
+      "pcluster_bytes": 0,
+      "align_blocks": 1,
+      "layout": "0 (EROFS_INODE_FLAT_PLAIN)",
+      "selinux_context": "u:object_r:dijun_sidecar_file:s0",
+      "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/vendor/npu_runtime"
+    },
+    {
+      "vendor_path": "/vendor/etc/sidecar/uwb_fw.erofs",
+      "overlay_rel": "vendor_b/etc/sidecar/uwb_fw.erofs",
+      "bytes": 1581056,
+      "sha256": "fed8593aba91e6135b2c5a82bf9921255405934ce16a2fb8494b6f46ac69c0ea",
+      "tier": "Tier-0",
+      "pcluster_bytes": 0,
+      "align_blocks": 1,
+      "layout": "0 (EROFS_INODE_FLAT_PLAIN)",
+      "selinux_context": "u:object_r:dijun_sidecar_file:s0",
+      "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/vendor/uwb_fw"
+    },
+    {
+      "vendor_path": "/vendor/etc/sidecar/hyper_fusion.erofs",
+      "overlay_rel": "vendor_b/etc/sidecar/hyper_fusion.erofs",
+      "bytes": 245760,
+      "sha256": "d223ee83799b39321d50f5188c18db71e43752955ca7e9a663001c6d45a2f891",
+      "tier": "Tier-0",
+      "pcluster_bytes": 0,
+      "align_blocks": 1,
+      "layout": "0 (EROFS_INODE_FLAT_PLAIN)",
+      "selinux_context": "u:object_r:dijun_sidecar_file:s0",
+      "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/hyper_fusion"
+    },
+    {
+      "vendor_path": "/vendor/etc/sidecar/anco_engine_r5.erofs",
+      "overlay_rel": "vendor_b/etc/sidecar/anco_engine_r5.erofs",
+      "bytes": 69632,
+      "sha256": "93d9aa0277c8a42a3b70ee6117f9e8806f5d0a6ba61c8c7753b82d12f67a5903",
+      "tier": "Tier-0",
+      "pcluster_bytes": 0,
+      "align_blocks": 1,
+      "layout": "0 (EROFS_INODE_FLAT_PLAIN)",
+      "selinux_context": "u:object_r:dijun_sidecar_file:s0",
+      "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/anco_ext"
+    }
+  ],
+  "sidecar_bt_codec_entries": [
+    {
+      "vendor_path": "/vendor/etc/sidecar/bt-codecs/liblhdcv5.so",
+      "overlay_rel": "vendor_b/etc/sidecar/bt-codecs/liblhdcv5.so",
+      "bytes": 3653824,
+      "sha256": "fd85f8f63226937b2dc8eeb0a236055f35e1c15f9b883bd7a138bf5af4905abd",
+      "tier": "Tier-1b",
+      "compressor": "lz4hc,level=12",
+      "pcluster_bytes": 16384,
+      "selinux_context": "u:object_r:dijun_sidecar_file:s0",
+      "sidecar_binding": "MS_BIND|MS_RDONLY into Sidecar /vendor/etc/sidecar/bt-codecs/liblhdcv5.so + system/lib64/libstdc++.so in sidecar_m4_unified.erofs"
+    }
+  ]
+}
