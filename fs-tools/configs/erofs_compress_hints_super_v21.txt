@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: MIT
 # dijun super v2.1 64KB Large-Folio (PTE_CONT) 3-Tier Hot/Warm/Cold EROFS Rules
-# Recommended mkfs.erofs CLI (erofs-utils 1.9.4 + patches 0003 & 0004):
-#   mkfs.erofs --workers=1 -b4096 -C65536 --uncompressed-alignblks=16 \
-#              -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking \
-#              --compress-hints=<this_file>
+# NOTE (FS P0-1, 2026-12-05): arch/arm64/mm/contpte.c:459 confirms ARM64 PTE_CONT
+# checks only virtual address & RAM PFN (independent of disk LBA alignment).
+# Legacy patch 0004 (--uncompressed-alignblks=16) is retired to eliminate
+# 246.50 MiB of zero-padding holes across slot images; hot code remains
+# uncompressed (pcluster=0, unencoded FLAT_PLAIN/FLAT_INLINE -> mapping_set_large_folios()).
+# fsck.f2fs and mkfs.f2fs MUST remain in Tier-1a (4096 lz4hc), NEVER Tier-0.
 #
-# Tier-0 (~650 MB hot code + pre-compressed media/pkg): 0B pcluster = FLAT_PLAIN 64KB aligned
+# Recommended mkfs.erofs CLIs (erofs-utils 1.9.4 + patch 0003):
+#   --fast-dev (daily iteration, full multi-core without -Ededupe):
+#     mkfs.erofs --workers=16 -b4096 -C65536 -zlz4hc,level=6:zstd,level=6 \
+#                -Eztailpacking --compress-hints=<this_file>
+#   --release (milestone archive, note -Ededupe runs single-threaded in 1.9.4):
+#     mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 \
+#                -Ededupe,ztailpacking --compress-hints=<this_file>
+#
+# Tier-0 (~650 MB hot code + pre-compressed media/pkg): 0B pcluster = unencoded (4KB block aligned, zero 64KB LBA padding)
 # 1) Core linker, musl, IPC, HILOG & base system libs
 0 ^/?(.*/)?(linker64|ld-musl-aarch64.*\.so(\.1)?|libc\.so|libc\+\+\.so|libhilog.*\.so|libipc_.*\.z\.so|libbeget.*\.z\.so|libutils\.z\.so|libsec_shared\.z\.so|libeventhandler\.z\.so|libsamgr.*\.z\.so)$
 # 2) ArkTS / JS / ETS / AceUI / ArkWeb / Arkoala / V8 runtime core

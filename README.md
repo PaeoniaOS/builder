@@ -21,6 +21,11 @@
 
 ---
 
+## R3.5.2 Dual-Slot & Windows Batch Hygiene Contract
+
+- Board flasher kits support `_a`/`_b` slot selection, physical-partition-first ordering (`super` flashed last), and `--skip-recovery`.
+- Windows `.bat`/`.cmd` scripts strictly enforce pure 7-bit ASCII, zero UTF-8 BOM, strict `CRLF`, zero `chcp 65001`, and zero quoted `set /p` caret escapes.
+
 ## Quick Start
 
 ```bash

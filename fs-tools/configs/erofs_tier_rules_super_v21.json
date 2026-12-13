@@ -1,45 +1,63 @@
 {
-  "schema": "dijun.fs_v2.erofs_super_v21_rules.v2.0",
-  "compressor_cli": "mkfs.erofs --workers=1 -b4096 -C65536 --uncompressed-alignblks=16 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
+  "schema": "dijun.fs_v2.erofs_super_v21_rules.v2.1",
+  "active_profile": "release",
+  "compressor_cli": "mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
+  "compressor_cli_fast_dev": "mkfs.erofs --workers=16 -b4096 -C65536 -zlz4hc,level=6:zstd,level=6 -Eztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
+  "compressor_cli_release": "mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
   "erofs_utils_patches": [],
+  "retired_patches": [
+    {
+      "patch": "patches/0004-erofs-utils-1.9.4-per-inode-64k-tier0-align.patch",
+      "flag": "--uncompressed-alignblks=16",
+      "reason": "FS P0-1: arch/arm64/mm/contpte.c:459 checks only VA and RAM PFN, not disk LBA; disk-level 64KB zero-padding caused 246.50 MiB of holes across 4 slot images."
+    }
+  ],
+  "excluded_from_tier0": [
+    "fsck.f2fs",
+    "mkfs.f2fs"
+  ],
   "pte_cont_contract": {
     "page_size_bytes": 4096,
-    "large_folio_align_blocks": 16,
-    "large_folio_align_bytes": 65536,
-    "required_datalayout": "0 (EROFS_INODE_FLAT_PLAIN)",
-    "kernel_path": "fs/erofs/inode.c mapping_set_large_folios() -> fs/erofs/data.c iomap_readahead() -> ARM64 PTE_CONT",
+    "large_folio_align_blocks": 1,
+    "large_folio_align_bytes": 4096,
+    "pte_cont_virtual_folio_bytes": 65536,
+    "uncompressed_alignblks": 0,
+    "min_hot_code_folio_bytes": 65536,
+    "required_datalayout": "0 (EROFS_INODE_FLAT_PLAIN) or 2 (EROFS_INODE_FLAT_INLINE) unencoded",
+    "kernel_path": "fs/erofs/inode.c:237 mapping_set_large_folios() -> fs/erofs/data.c iomap_readahead() -> arch/arm64/mm/contpte.c:459 ARM64 PTE_CONT",
     "target_tier0_code_budget_mib": 650,
     "minimum_super_headroom_gib": 2.0
   },
   "tiers": [
     {
       "id": "Tier-0",
-      "name": "64KB Large-Folio (PTE_CONT) Direct Mmap Core (~650 MB) & Pre-Compressed Exempt",
+      "name": "Uncompressed Hot Code (>=64 KiB large-folio direct mmap) & Pre-Compressed Exempt",
       "pcluster_bytes": 0,
-      "align_blocks": 16,
-      "layout": "EROFS_INODE_FLAT_PLAIN (blkaddr % 16 == 0)",
+      "align_blocks": 1,
+      "layout": "EROFS_INODE_FLAT_PLAIN (0) or EROFS_INODE_FLAT_INLINE (2), zero 64KB LBA padding",
       "targets": [
         "ld-musl-aarch64*.so*, linker64, libc.so, libc++.so, libhilog*, libipc_*, libbeget*, libutils.z.so",
         "libark_jsruntime*.so, libark_jsoptimizer.so, libark_llvmcodegen.so, libarkruntime.so, libace_compatible*.z.so, stub.an, libarkweb*, libnweb*",
         "librender_service*.z.so, lib2d_graphics*.z.so, libskia*.so, librosen*, libwm*, SceneBoard core .abc/.z.so & framework .abc",
         "Mali/PanVK/Vulkan/Gallium/EGL/GLES/VDI/VPU full stack (libGLES_mali.so, libvulkan_*, libdijun_*, libdisplay_*_vdi*)",
-        "High-frequency camera/audio/telephony/input/security/Sidecar libs & core daemons",
-        "Pre-compressed media/packages (.png/.jpg/.webp/.mp4/.hap/.hsp/.apk/.erofs)"
+        "High-frequency camera/audio/telephony/input/security/Sidecar libs & core daemons (excluding fsck.f2fs/mkfs.f2fs)",
+        "Built-in EROFS containers (/vendor/etc/sidecar/{sidecar_m4_unified,camera_os4050_assets,npu_runtime,uwb_fw,hyper_fusion,anco_engine_r5}.erofs)",
+        "Truly pre-compressed media/archives (.png/.jpg/.webp/.mp4/.erofs/.apk/.apex)"
       ]
     },
     {
       "id": "Tier-1a",
-      "name": "Remaining Executables & Kernel Modules",
+      "name": "Remaining Executables (incl. fsck.f2fs/mkfs.f2fs) & Kernel Modules",
       "compressor_index": 0,
-      "compressor": "lz4hc,level=12",
+      "compressor": "lz4hc,level=12 (release) / lz4hc,level=6 (fast-dev)",
       "pcluster_bytes": 4096,
       "align_blocks": 1
     },
     {
       "id": "Tier-1b",
-      "name": "Remaining Shared Libraries & Bytecode",
+      "name": "ZIP_STORED .hap/.hsp Packages, Remaining Shared Libraries & Bytecode",
       "compressor_index": 0,
-      "compressor": "lz4hc,level=12",
+      "compressor": "lz4hc,level=12 (release) / lz4hc,level=6 (fast-dev)",
       "pcluster_bytes": 16384,
       "align_blocks": 1
     },
@@ -47,7 +65,7 @@
       "id": "Tier-2",
       "name": "Cold Static Assets (Fonts, ICU, AI Models, Configs)",
       "compressor_index": 1,
-      "compressor": "zstd,level=15",
+      "compressor": "zstd,level=15 (release) / zstd,level=6 (fast-dev)",
       "pcluster_bytes": 65536,
       "align_blocks": 1
     }
