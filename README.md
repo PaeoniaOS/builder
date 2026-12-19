@@ -18,7 +18,7 @@
 | [`uniohos_builder/`](uniohos_builder/) | Python CLI package (`validate-device`, `open-base-info`, `byof-plan`) with zero third-party dependencies. |
 | [`schemas/device.schema.json`](schemas/device.schema.json) | Canonical JSON Schema (`draft/2020-12`) for `PaeoniaOS/devices` device recipes. |
 | [`examples/`](examples/) | Reference declarative recipes (such as `dijun-reference.yaml`). |
-| [`fs-tools/`](fs-tools/) | Single-source `64KB PTE_CONT` Tier-0 EROFS packer (`erofs_v2_64k_packer.py`), `HMFS` UAPI `ioctl` headers, and C filesystem helpers. |
+| [`fs-tools/`](fs-tools/) | Unified 16-worker EROFS packer (`64 KiB` cluster, hot code `>= 64 KiB` uncompressed, no hole padding; `erofs_v2_64k_packer.py`), `HMFS` UAPI `ioctl` headers, and C filesystem helpers. |
 | [`harness/`](harness/) | Single-subsystem `MS_BIND` [`hotbind_test_harness.sh`](harness/hotbind_test_harness.sh) (`--dry-run` by default). |
 | [`tests/`](tests/) & [`scripts/`](scripts/) | Unit tests (`test_builder.py`) and repository compliance gate (`check_hygiene.py`). |
 
@@ -33,7 +33,7 @@
 3. **Approach B Local BYOF Synthesis Planner (`byof-plan`)**:
    Generates a reproducible 5-step `--dry-run` local synthesis plan combining user-owned local device partitions with open-source adaptation layers (zero vendor blobs hosted remotely). Automated local extraction and end-to-end assembly scripts are under development.
 4. **Storage & Hotbind Tooling (`fs-tools/` & `harness/`)**:
-   Single source for generic `64KB PTE_CONT` Tier-0 EROFS packing rules (`erofs_v2_64k_packer.py`), user-space `HMFS` UAPI `ioctl` headers, and the single-subsystem `MS_BIND` `hotbind_test_harness.sh` (`--dry-run` by default). Device-specific `fstab` and mount scripts live in `PaeoniaOS-Devices/<vendor>-<soc>-bsp/profiles/<vendor>/<codename>/fs/`.
+   Single source for generic unified 16-worker EROFS packing rules (`64 KiB` cluster, hot code `>= 64 KiB` uncompressed; `erofs_v2_64k_packer.py`), user-space `HMFS` UAPI `ioctl` headers, and the single-subsystem `MS_BIND` `hotbind_test_harness.sh` (`--dry-run` by default). Device-specific `fstab` and mount scripts live in `PaeoniaOS-Devices/<vendor>-<soc>-bsp/profiles/<vendor>/<codename>/fs/`.
 
 ### Dual-Slot & Windows Batch Hygiene Contract
 
@@ -42,7 +42,7 @@
 
 ---
 
-## 3. Quick Start (30-Second CLI & Tests)
+## 3. Quick Start (CLI & Tests)
 
 ```bash
 pip install -e .
@@ -63,7 +63,7 @@ python3 scripts/check_hygiene.py
 
 ---
 
-## 4. Upstream & Downstream Ecosystem
+## 4. Related Repositories
 
 - **Official Documentation Portal**: [Builder & BYOF Reference](https://paeoniaos.github.io/docs/tools/builder)
 - **Validated Device Manifests**: [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices)

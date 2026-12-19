@@ -20,8 +20,8 @@ soc:
   kernel_repo: "PaeoniaOS-Devices/xiaomi-xring-o1-kernel"
 
 compatibility:
-  core_min_version: "0.1.0"
-  builder_min_version: "0.1.0"
+  core_min_version: "0.2.0"
+  builder_min_version: "0.2.0"
 
 engineering_stage: "stage-3"
 
@@ -32,7 +32,7 @@ bootloader:
 kernel:
   version: "6.18.67-4k"
   branch: "main"
-  tag: "v0.1.0"
+  tag: "v0.2.0"
   dtbo_target: "6.18.21-os4.0.5.0/dtbo/entry05_id090f0000_rev0.dts"
   lz4p_ultra: true
   custom_kmods:

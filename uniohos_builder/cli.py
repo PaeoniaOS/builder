@@ -88,8 +88,8 @@ def build_byof_plan(recipe: dict[str, Any], dry_run: bool = True) -> dict[str, A
             },
             {
                 "step": 4,
-                "name": "pack_tiered_erofs_and_selinux",
-                "action": "Synthesize local 64KB PTE_CONT Tier-0 EROFS via fs-tools + SELinux Enforcing=1 policy (Day-0 or two-stage, neverallow == 0)",
+                "name": "pack_erofs_and_selinux",
+                "action": "Synthesize local read-only EROFS (unified 16-worker profile, 64 KiB cluster, hot code >= 64 KiB uncompressed) via fs-tools + SELinux Enforcing=1 policy (Day-0 or two-stage, neverallow == 0)",
                 "ufs_readonly_guards": safety.get("ufs_readonly_partitions", []),
             },
             {
