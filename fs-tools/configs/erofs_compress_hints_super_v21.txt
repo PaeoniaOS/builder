@@ -7,13 +7,9 @@
 # uncompressed (pcluster=0, unencoded FLAT_PLAIN/FLAT_INLINE -> mapping_set_large_folios()).
 # fsck.f2fs and mkfs.f2fs MUST remain in Tier-1a (4096 lz4hc), NEVER Tier-0.
 #
-# Recommended mkfs.erofs CLIs (erofs-utils 1.9.4 + patch 0003):
-#   --fast-dev (daily iteration, full multi-core without -Ededupe):
-#     mkfs.erofs --workers=16 -b4096 -C65536 -zlz4hc,level=6:zstd,level=6 \
-#                -Eztailpacking --compress-hints=<this_file>
-#   --release (milestone archive, note -Ededupe runs single-threaded in 1.9.4):
-#     mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 \
-#                -Ededupe,ztailpacking --compress-hints=<this_file>
+# Recommended mkfs.erofs CLI (erofs-utils 1.9.4 + patch 0003, unified single profile):
+#   mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 \
+#              -Eztailpacking --compress-hints=<this_file>
 #
 # Tier-0 (~650 MB hot code + pre-compressed media/pkg): 0B pcluster = unencoded (4KB block aligned, zero 64KB LBA padding)
 # 1) Core linker, musl, IPC, HILOG & base system libs
@@ -37,5 +33,5 @@
 4096 0 ^/?.*\.ko$
 # Tier-1b (16KB alg 0 = lz4hc,12): ZIP_STORED .hap/.hsp packages + remaining shared libraries & bytecode
 16384 0 ^/?.*\.(hap|hsp|z\.so|so(\.[0-9]+)*|abc|an|odex|vdex|oat|art|elf)$
-# Tier-2 (64KB alg 1 = zstd,15): cold static assets (fonts, ICU, models, configs)
+# Tier-2 (64KB alg 1 = zstd,9): cold static assets (fonts, ICU, models, configs)
 65536 1 ^/?.*$

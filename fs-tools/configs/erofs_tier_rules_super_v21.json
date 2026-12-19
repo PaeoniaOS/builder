@@ -1,9 +1,6 @@
 {
   "schema": "dijun.fs_v2.erofs_super_v21_rules.v2.1",
-  "active_profile": "release",
-  "compressor_cli": "mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
-  "compressor_cli_fast_dev": "mkfs.erofs --workers=16 -b4096 -C65536 -zlz4hc,level=6:zstd,level=6 -Eztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
-  "compressor_cli_release": "mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
+  "compressor_cli": "mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 -Eztailpacking --compress-hints=configs/erofs_compress_hints_super_v21.txt",
   "erofs_utils_patches": [],
   "retired_patches": [
     {
@@ -26,7 +23,9 @@
     "required_datalayout": "0 (EROFS_INODE_FLAT_PLAIN) or 2 (EROFS_INODE_FLAT_INLINE) unencoded",
     "kernel_path": "fs/erofs/inode.c:237 mapping_set_large_folios() -> fs/erofs/data.c iomap_readahead() -> arch/arm64/mm/contpte.c:459 ARM64 PTE_CONT",
     "target_tier0_code_budget_mib": 650,
-    "minimum_super_headroom_gib": 2.0
+    "system_b_limit_bytes": 4294967296,
+    "min_super_headroom_mib": 2200.0,
+    "minimum_super_headroom_gib": 2.15
   },
   "tiers": [
     {
@@ -49,7 +48,7 @@
       "id": "Tier-1a",
       "name": "Remaining Executables (incl. fsck.f2fs/mkfs.f2fs) & Kernel Modules",
       "compressor_index": 0,
-      "compressor": "lz4hc,level=12 (release) / lz4hc,level=6 (fast-dev)",
+      "compressor": "lz4hc,level=12",
       "pcluster_bytes": 4096,
       "align_blocks": 1
     },
@@ -57,7 +56,7 @@
       "id": "Tier-1b",
       "name": "ZIP_STORED .hap/.hsp Packages, Remaining Shared Libraries & Bytecode",
       "compressor_index": 0,
-      "compressor": "lz4hc,level=12 (release) / lz4hc,level=6 (fast-dev)",
+      "compressor": "lz4hc,level=12",
       "pcluster_bytes": 16384,
       "align_blocks": 1
     },
@@ -65,7 +64,7 @@
       "id": "Tier-2",
       "name": "Cold Static Assets (Fonts, ICU, AI Models, Configs)",
       "compressor_index": 1,
-      "compressor": "zstd,level=15 (release) / zstd,level=6 (fast-dev)",
+      "compressor": "zstd,level=9",
       "pcluster_bytes": 65536,
       "align_blocks": 1
     }

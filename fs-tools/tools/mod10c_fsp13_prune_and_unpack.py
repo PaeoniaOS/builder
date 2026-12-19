@@ -12,11 +12,14 @@ Pure Python 3, zero third-party dependencies. Strictly offline offline tool:
   - --apply-plan: Fail-Closed staging pruner & nested EROFS unpacker with SHA-256 verification,
     path-traversal / symlink-escape guards, conflict detection, and xattr / fs_config accounting.
 
-Three Mandatory Gates (iterative fixed-point closure, Fail-Closed):
-  Gate 1 (ELF Closure): Retained ELF DT_NEEDED / DT_SONAME / dlopen-allowlist / retained symlink refs == 0.
-  Gate 2 (Declarative Config & Protection): Retained .cfg/.json/.xml/.para/.rc/.sh/.hcb path/basename/
+Three Mandatory Gates (+ Gate 1B / Gate 2B Hardening, iterative fixed-point closure, Fail-Closed):
+  Gate 1  (ELF Closure): Retained ELF DT_NEEDED / DT_SONAME / dlopen-allowlist / retained symlink refs == 0.
+  Gate 1B (HDI Passthrough Closure): Retained host ELF LoadHdiImpl passthrough service naming resolution == 0.
+  Gate 2  (Declarative Config & Protection): Retained .cfg/.json/.xml/.para/.rc/.sh/.hcb path/basename/
           service-name refs == 0 AND not matched by immutable system/calibration protected allowlist.
-  Gate 3 (Reversible Accounting): Exact size, SHA-256, category, gate justification in prune_manifest.json.
+  Gate 2B (ELF .rodata / .abc Ref Guard): Retained host ELF .rodata/.data.rel.ro/.data & .abc string refs
+          to candidate .conf/.xml/.json/.cfg/.para/.dac files == 0 (otherwise forced BLOCKED_ELF_REF).
+  Gate 3  (Reversible Accounting): Exact size, SHA-256, category, gate justification in prune_manifest.json.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -91,7 +95,7 @@ PROTECTED_BASENAMES = {
     "SystemResources.hap",
     "ArkWebCoreLegacy.hap",
     "ArkWebCore.hap",
-    "DijunControl.hap",
+    "UniOHOSDeviceServices.hap",
     "Settings.hap",
     "fstab.O1_asic",
     "fstab.O1_asic.cal",
@@ -124,6 +128,12 @@ PROTECTED_BASENAMES = {
     "dijun_sec_fp_bridge",
     "init.dijun.sidecar.cfg",
     "init.dijun.security_fp.cfg",
+    # Active NFC SN110 configs referenced by libnfc_nci_t001.z.so & libnfc_hal_impl_*.z.so
+    "libnfc-nci-sn110.conf",
+    "libnfc-nxp-sn110.conf",
+    # Active NFC RF config referenced by libnfc_ext_common.z.so & active hotspot NAT script
+    "customized_rf_config.json",
+    "dijun_hotspot_nat.sh",
 }
 
 PROTECTED_PATH_PREFIXES = (
@@ -131,7 +141,7 @@ PROTECTED_PATH_PREFIXES = (
     ("system_b", "/system/app/SystemResources/"),
     ("system_b", "/system/app/ArkWebCoreLegacy/"),
     ("system_b", "/system/app/ArkWebCore/"),
-    ("system_b", "/system/app/DijunControl/"),
+    ("system_b", "/system/app/UniOHOSDeviceServices/"),
     ("system_b", "/system/app/Settings/"),
     ("system_b", "/system/etc/selinux/"),
     ("vendor_b", "/etc/selinux/"),
@@ -142,6 +152,12 @@ PROTECTED_PATH_PREFIXES = (
     ("vendor_b", "/etc/fstab."),
     ("vendor_b", "/etc/init.O1_asic"),
     ("vendor_b", "/etc/ueventd.O1_asic"),
+    # DisplayEngine XMLs (36 files incl. aod_brightness_config.xml, hdr_engine.xml, oeminfo_config.xml)
+    ("chip_prod_b", "/etc/display/effect/"),
+    # Active HiAI passthrough HDI services & configs (referenced by libhiai_*_proxy_*.z.so / libxpowerservice)
+    ("vendor_b", "/etc/hiai/"),
+    ("vendor_b", "/etc/param/hiai.para"),
+    ("vendor_b", "/lib64/passthrough/libhiai_"),
 )
 
 # Extensions protected when under vendor firmware/camera/calibration assets
@@ -149,6 +165,9 @@ PROTECTED_FW_EXTS = (".wmfw", ".nb", ".mbn", ".mdt", ".ta")
 
 # Config extensions scanned in Gate 2
 CONFIG_SCAN_EXTS = (".cfg", ".json", ".xml", ".para", ".rc", ".sh", ".hcb")
+
+# Config extensions protected by Gate 2B (ELF .rodata / .abc hardcoded ref guard; excludes .om/.omc)
+GATE2B_CONFIG_EXTS = (".conf", ".xml", ".json", ".cfg", ".para", ".dac")
 
 # Metadata index files that enumerate the entire filesystem and must NOT be treated
 # as runtime consumer references in Gate 2.
@@ -162,12 +181,13 @@ METADATA_INDEX_BASENAMES = {
 }
 
 # Forbidden background daemons (Gate E / P3 zero-background contract)
+# Note: dijun_smart_aod_daemon is excluded here because it is the event-driven 0Hz poll(-1)
+# hardware 1Hz GRAM AOD daemon required in daily mode (stopped automatically in unattended_mode=1).
 FORBIDDEN_BG_DAEMONS = {
     "dijun_agentd",
     "dijun-agentd",
     "dijun_dp_workstation_daemon",
     "dijun_hap_installd",
-    "dijun_smart_aod_daemon",
     "dijun_sovereign_daemon",
     "dijun_store_helper",
     "rgm_engine",
@@ -1189,7 +1209,7 @@ def classify_prune_candidate(entry: FileEntry, extra_candidates: set[tuple[str, 
 
     if part == "system_b":
         if p.startswith("/system/app/DijunGeekCenter/") or base == "DijunGeekCenter.hap":
-            return ("G3_OBSOLETE_GEEKCENTER_HAP", "Superseded by DijunControl.hap")
+            return ("G3_OBSOLETE_GEEKCENTER_HAP", "Superseded by UniOHOSDeviceServices.hap")
 
     if part == "vendor_b":
         # Self-duplicated .ko in /lib/modules vs /lib/modules/dijun
@@ -1316,6 +1336,254 @@ def elf_namespace_of(entry: FileEntry) -> str:
     return "host_ohos"
 
 
+# ---------------------------------------------------------------------------
+# Gate 1B (HDI LoadHdiImpl Passthrough) & Gate 2B (ELF .rodata / .abc Ref Guard)
+# ---------------------------------------------------------------------------
+
+_RE_ASCII_RUN = re.compile(rb"[A-Za-z0-9_./:+@-]{4,256}")
+_RE_HDI_VER_FILE = re.compile(r"_(\d+\.\d+)\.z\.so$")
+_RE_HDI_VER_SYM = re.compile(r"(?:^|[^A-Za-z0-9])[Vv](\d+)_(\d+)(?:$|[^0-9])")
+_RE_HDI_SVC_NAME = re.compile(r"^[a-z][a-z0-9_]{2,64}_(?:service|impl|driver)$")
+_RE_SO_NAME = re.compile(r"^lib[A-Za-z0-9_.-]+\.(?:z\.)?so(?:\.[0-9]+)*$")
+_RE_GATE2B_PATH_PFX = re.compile(r"^/(?:chip_prod|vendor|sys_prod|system)/[A-Za-z0-9_./+@-]+$")
+_RE_GATE2B_REL_DIR = re.compile(r"^(?:etc/[A-Za-z0-9_./+-]+|[A-Za-z0-9_+-]+/[A-Za-z0-9_./+-]+\.(?:conf|xml|json|cfg|para|dac))$")
+_RE_GATE2B_FILE = re.compile(r"^[A-Za-z0-9_.+-]+\.(?:conf|xml|json|cfg|para|dac)$")
+_RE_GATE2B_SUFFIX = re.compile(r"^_[A-Za-z0-9_+-]+\.(?:conf|xml|json|cfg|para|dac)$")
+_RE_GATE2B_STEM = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+){2,}$")
+_GATE2B_STEM_KEYWORDS = ("config", "lut", "param", "engine", "brightness", "aod", "hiai", "nfc", "sensor")
+_GATE2B_DIR_NOISE = frozenset({
+    "/vendor/etc", "/system/etc", "/sys_prod/etc", "/chip_prod/etc",
+    "/vendor/etc/init", "/system/etc/init", "/sys_prod/etc/init", "/chip_prod/etc/init",
+    "/vendor/etc/param", "/system/etc/param", "/sys_prod/etc/param", "/chip_prod/etc/param",
+    "/vendor/etc/selinux", "/system/etc/selinux", "/vendor/etc/hdfconfig",
+    "/vendor/lib64", "/system/lib64", "/vendor/bin", "/system/bin",
+    "etc", "etc/init", "etc/param", "etc/selinux",
+})
+
+
+def extract_elf_rodata_slices(data: bytes) -> list[bytes]:
+    """
+    Extract .rodata / .data.rel.ro / .data / .dynstr / .strtab slices from an ELF64/ELF32
+    binary via section headers. Falls back to full ELF bytes when section headers are stripped.
+    """
+    if len(data) < 64 or data[:4] != ELF_MAGIC:
+        return []
+    ei_class = data[4]
+    ei_data = data[5]
+    if ei_class not in (1, 2) or ei_data not in (1, 2):
+        return [data]
+    endian = "<" if ei_data == 1 else ">"
+    wanted_names = (b".rodata", b".data.rel.ro", b".data", b".dynstr", b".strtab")
+    slices: list[bytes] = []
+    try:
+        if ei_class == 2:
+            e_shoff = struct.unpack_from(endian + "Q", data, 40)[0]
+            e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHH", data, 58)
+            if e_shnum == 0 or e_shstrndx == 0xFFFF:
+                return [data]
+            if e_shoff and e_shentsize >= 64 and e_shoff + e_shnum * e_shentsize <= len(data):
+                shstr_blob = b""
+                if e_shstrndx < e_shnum:
+                    soff = e_shoff + e_shstrndx * e_shentsize
+                    s_off, s_sz = struct.unpack_from(endian + "QQ", data, soff + 24)
+                    if s_off + s_sz <= len(data):
+                        shstr_blob = data[s_off:s_off + s_sz]
+                for i in range(e_shnum):
+                    off = e_shoff + i * e_shentsize
+                    sh_name = struct.unpack_from(endian + "I", data, off)[0]
+                    sh_type = struct.unpack_from(endian + "I", data, off + 4)[0]
+                    sh_offset, sh_size = struct.unpack_from(endian + "QQ", data, off + 24)
+                    if sh_type == 8 or sh_size == 0 or sh_offset + sh_size > len(data):
+                        continue
+                    if shstr_blob and sh_name < len(shstr_blob):
+                        end = shstr_blob.find(b"\x00", sh_name)
+                        nm = shstr_blob[sh_name:end if end >= 0 else len(shstr_blob)]
+                        if any(nm == w or nm.startswith(w + b".") for w in wanted_names):
+                            slices.append(data[sh_offset:sh_offset + sh_size])
+        else:
+            e_shoff = struct.unpack_from(endian + "I", data, 32)[0]
+            e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHH", data, 46)
+            if e_shnum == 0 or e_shstrndx == 0xFFFF:
+                return [data]
+            if e_shoff and e_shentsize >= 40 and e_shoff + e_shnum * e_shentsize <= len(data):
+                shstr_blob = b""
+                if e_shstrndx < e_shnum:
+                    soff = e_shoff + e_shstrndx * e_shentsize
+                    s_off, s_sz = struct.unpack_from(endian + "II", data, soff + 16)
+                    if s_off + s_sz <= len(data):
+                        shstr_blob = data[s_off:s_off + s_sz]
+                for i in range(e_shnum):
+                    off = e_shoff + i * e_shentsize
+                    sh_name = struct.unpack_from(endian + "I", data, off)[0]
+                    sh_type = struct.unpack_from(endian + "I", data, off + 4)[0]
+                    sh_offset, sh_size = struct.unpack_from(endian + "II", data, off + 16)
+                    if sh_type == 8 or sh_size == 0 or sh_offset + sh_size > len(data):
+                        continue
+                    if shstr_blob and sh_name < len(shstr_blob):
+                        end = shstr_blob.find(b"\x00", sh_name)
+                        nm = shstr_blob[sh_name:end if end >= 0 else len(shstr_blob)]
+                        if any(nm == w or nm.startswith(w + b".") for w in wanted_names):
+                            slices.append(data[sh_offset:sh_offset + sh_size])
+    except struct.error:
+        return [data]
+    return slices if slices else [data]
+
+
+def extract_hdi_passthrough_refs_from_bytes(data: bytes, basename: str) -> set[str]:
+    """
+    Gate 1B: Resolve OHOS HDI LoadHdiImpl passthrough library targets from retained host ELFs.
+    Matches patterns like libhiai_nn_proxy_2.0.z.so (LoadHdiImpl + "hiai_hcl_service") ->
+    libhiai_hcl_service_2.0.z.so.
+    """
+    if b"LoadHdiImpl" not in data:
+        return set()
+    versions: set[str] = set()
+    m_fn = _RE_HDI_VER_FILE.search(basename)
+    if m_fn:
+        versions.add(m_fn.group(1))
+    svc_names: set[str] = set()
+    explicit_libs: set[str] = set()
+    for raw_tok in _RE_ASCII_RUN.findall(data):
+        tok = raw_tok.decode("ascii", errors="ignore")
+        if _RE_HDI_SVC_NAME.match(tok):
+            svc_names.add(tok)
+        elif tok.startswith("lib") and (".so" in tok) and _RE_SO_NAME.match(tok):
+            if tok != basename:
+                explicit_libs.add(tok)
+        if "V" in tok or "v" in tok:
+            for vm in _RE_HDI_VER_SYM.finditer(tok):
+                versions.add(f"{vm.group(1)}.{vm.group(2)}")
+    targets: set[str] = set(explicit_libs)
+    for svc in svc_names:
+        targets.add(f"lib{svc}.z.so")
+        for ver in versions:
+            targets.add(f"lib{svc}_{ver}.z.so")
+            targets.add(f"lib{svc}_impl_{ver}.z.so")
+            if svc.endswith("_service"):
+                stem = svc[:-8]
+                targets.add(f"lib{stem}_service_{ver}.z.so")
+                targets.add(f"lib{stem}_impl_{ver}.z.so")
+    targets.discard(basename)
+    return targets
+
+
+def extract_gate2b_refs_from_slices(
+    slices: list[bytes],
+) -> tuple[set[str], set[str], set[str], set[str], set[str], set[str]]:
+    """
+    Gate 2B: Extract hardcoded config path/dir/subpath/filename/suffix/stem references from
+    ELF .rodata/.data slices or ArkTS .abc bytecode buffers.
+    Returns (exact_paths, dir_prefixes, rel_subpaths, config_names, suffix_patterns, config_stems).
+    """
+    exact_paths: set[str] = set()
+    dir_prefixes: set[str] = set()
+    rel_subpaths: set[str] = set()
+    config_names: set[str] = set()
+    suffix_patterns: set[str] = set()
+    config_stems: set[str] = set()
+
+    for blob in slices:
+        for raw_tok in _RE_ASCII_RUN.findall(blob):
+            tok = raw_tok.decode("ascii", errors="ignore").strip()
+            if not tok:
+                continue
+            low = tok.lower()
+            if tok.startswith("/"):
+                clean = tok.rstrip("/")
+                if any(low.endswith(ext) for ext in GATE2B_CONFIG_EXTS):
+                    exact_paths.add(clean)
+                    bn = os.path.basename(clean)
+                    if bn and _RE_GATE2B_FILE.match(bn):
+                        config_names.add(bn)
+                elif _RE_GATE2B_PATH_PFX.match(clean):
+                    # Require at least 3 path segments (/part/etc/<subdir>) to avoid coarse matches
+                    if clean.count("/") >= 3 and clean not in _GATE2B_DIR_NOISE:
+                        dir_prefixes.add(clean)
+            elif "/" in tok:
+                clean = tok.strip("/")
+                if _RE_GATE2B_REL_DIR.match(clean):
+                    if any(low.endswith(ext) for ext in GATE2B_CONFIG_EXTS):
+                        rel_subpaths.add(clean)
+                        # Also strip leading partition name (e.g. vendor/etc/hiai/default/ai_igs_config.xml)
+                        parts_c = clean.split("/")
+                        if parts_c[0] in ("vendor", "system", "sys_prod", "chip_prod") and len(parts_c) >= 3:
+                            rel_subpaths.add("/".join(parts_c[1:]))
+                        bn = os.path.basename(clean)
+                        if bn and _RE_GATE2B_FILE.match(bn):
+                            config_names.add(bn)
+                    elif clean.count("/") >= 2 and ("/" + clean) not in _GATE2B_DIR_NOISE and clean not in _GATE2B_DIR_NOISE:
+                        dir_prefixes.add("/" + clean)
+            else:
+                if any(low.endswith(ext) for ext in GATE2B_CONFIG_EXTS):
+                    if _RE_GATE2B_SUFFIX.match(tok):
+                        suffix_patterns.add(tok)
+                    elif _RE_GATE2B_FILE.match(tok):
+                        config_names.add(tok)
+                elif len(tok) >= 12 and "_" in tok and _RE_GATE2B_STEM.match(tok):
+                    if any(kw in tok for kw in _GATE2B_STEM_KEYWORDS):
+                        config_stems.add(tok)
+
+    return exact_paths, dir_prefixes, rel_subpaths, config_names, suffix_patterns, config_stems
+
+
+def scan_binary_gate1b_gate2b(
+    entry: FileEntry,
+) -> tuple[FileEntry, bool, int, str | None, list[str], set[str], tuple[set[str], set[str], set[str], set[str], set[str], set[str]] | None]:
+    """Single-read parallel worker: parse ELF dynamic + Gate 1B HDI + Gate 2B .rodata/.abc refs."""
+    assert entry.local_file is not None
+    is_host = elf_namespace_of(entry) == "host_ohos"
+    low_p = entry.path.lower()
+    is_abc = low_p.endswith(".abc")
+    is_hap_hsp = low_p.endswith((".hap", ".hsp"))
+
+    # Fast header sniff so we avoid reading huge non-ELF/non-abc media blobs into memory
+    try:
+        with entry.local_file.open("rb") as f:
+            magic = f.read(4)
+    except OSError:
+        return entry, False, 0, None, [], set(), None
+
+    if magic == ELF_MAGIC:
+        try:
+            data = entry.local_file.read_bytes()
+        except OSError:
+            return entry, False, 0, None, [], set(), None
+        is_elf, ecls, soname, needed = parse_elf_dynamic_bytes(data)
+        hdi_refs: set[str] = set()
+        g2b_refs = None
+        if is_elf and is_host:
+            hdi_refs = extract_hdi_passthrough_refs_from_bytes(data, entry.basename)
+            slices = extract_elf_rodata_slices(data)
+            g2b = extract_gate2b_refs_from_slices(slices)
+            if any(g2b):
+                g2b_refs = g2b
+        return entry, is_elf, ecls, soname, needed, hdi_refs, g2b_refs
+
+    if is_host and is_abc:
+        try:
+            data = entry.local_file.read_bytes()
+            g2b = extract_gate2b_refs_from_slices([data])
+            return entry, False, 0, None, [], set(), (g2b if any(g2b) else None)
+        except OSError:
+            return entry, False, 0, None, [], set(), None
+
+    if is_host and is_hap_hsp and magic[:2] == b"PK":
+        abc_slices: list[bytes] = []
+        try:
+            with zipfile.ZipFile(entry.local_file, "r") as zf:
+                for info in zf.infolist():
+                    if info.filename.endswith(".abc") and info.file_size <= 128 * 1024 * 1024:
+                        abc_slices.append(zf.read(info.filename))
+        except (OSError, zipfile.BadZipFile, RuntimeError):
+            abc_slices = []
+        if abc_slices:
+            g2b = extract_gate2b_refs_from_slices(abc_slices)
+            if any(g2b):
+                return entry, False, 0, None, [], set(), g2b
+
+    return entry, False, 0, None, [], set(), None
+
+
 def run_three_gate_closure(
     all_entries: list[FileEntry],
     extra_candidates: set[tuple[str, str]],
@@ -1324,20 +1592,24 @@ def run_three_gate_closure(
     """
     Run Fail-Closed iterative fixed-point 3-gate evaluation across all partitions.
     """
-    # Step 1: Parse all ELF headers in parallel (pure Python, fast across all cores)
+    # Step 1: Parse all ELF headers + Gate 1B HDI + Gate 2B .rodata/.abc refs in parallel
     reg_entries = [e for e in all_entries if e.ftype == "reg" and e.local_file is not None]
-
-    def _parse_one_elf(ent: FileEntry) -> tuple[FileEntry, bool, int, str | None, list[str]]:
-        assert ent.local_file is not None
-        is_elf, ecls, soname, needed = parse_elf_dynamic_file(ent.local_file)
-        return ent, is_elf, ecls, soname, needed
+    elf_hdi_refs_by_key: dict[tuple[str, str], set[str]] = {}
+    bin_g2b_refs_by_key: dict[
+        tuple[str, str],
+        tuple[set[str], set[str], set[str], set[str], set[str], set[str]],
+    ] = {}
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, (os.cpu_count() or 4) * 2)) as ex:
-        for ent, is_elf, ecls, soname, needed in ex.map(_parse_one_elf, reg_entries):
+        for ent, is_elf, ecls, soname, needed, hdi_refs, g2b_refs in ex.map(scan_binary_gate1b_gate2b, reg_entries):
             ent.is_elf = is_elf
             ent.elf_class = ecls
             ent.soname = soname
             ent.dt_needed = needed
+            if hdi_refs:
+                elf_hdi_refs_by_key[(ent.partition, ent.path)] = hdi_refs
+            if g2b_refs is not None:
+                bin_g2b_refs_by_key[(ent.partition, ent.path)] = g2b_refs
 
     # Step 2: Pre-parse config files & declared services once
     cfg_tokens: dict[tuple[str, str], tuple[set[str], set[str], set[str]]] = {}
@@ -1422,6 +1694,36 @@ def run_three_gate_closure(
             for s_ref in s_set:
                 cfg_svc_refs.setdefault(s_ref, []).append(src_label)
 
+        # Build retained Gate 1B (HDI LoadHdiImpl passthrough) & Gate 2B (ELF .rodata / .abc) reference maps
+        hdi_passthrough_refs: dict[str, list[str]] = {}
+        g2b_exact_paths: dict[str, list[str]] = {}
+        g2b_dir_prefixes: dict[str, list[str]] = {}
+        g2b_rel_subpaths: dict[str, list[str]] = {}
+        g2b_config_names: dict[str, list[str]] = {}
+        g2b_suffix_patterns: dict[str, list[str]] = {}
+        g2b_config_stems: dict[str, list[str]] = {}
+        for rk in retained_keys:
+            src_label = key_to_entry[rk].full_path
+            hset = elf_hdi_refs_by_key.get(rk)
+            if hset:
+                for tgt_lib in hset:
+                    hdi_passthrough_refs.setdefault(tgt_lib, []).append(src_label)
+            g2b = bin_g2b_refs_by_key.get(rk)
+            if g2b is not None:
+                ep_s, dp_s, rs_s, cn_s, sp_s, st_s = g2b
+                for v in ep_s:
+                    g2b_exact_paths.setdefault(v, []).append(src_label)
+                for v in dp_s:
+                    g2b_dir_prefixes.setdefault(v, []).append(src_label)
+                for v in rs_s:
+                    g2b_rel_subpaths.setdefault(v, []).append(src_label)
+                for v in cn_s:
+                    g2b_config_names.setdefault(v, []).append(src_label)
+                for v in sp_s:
+                    g2b_suffix_patterns.setdefault(v, []).append(src_label)
+                for v in st_s:
+                    g2b_config_stems.setdefault(v, []).append(src_label)
+
         newly_blocked: dict[tuple[str, str], list[str]] = {}
         for ck in sorted(proposed):
             ent = key_to_entry[ck]
@@ -1445,6 +1747,13 @@ def run_three_gate_closure(
                             f"GATE1_ELF_DT_NEEDED_REF({lk}, ns={cns}, elf{32 if ent.elf_class == 1 else 64}, "
                             f"count={len(refs)}, by={refs[:5]})"
                         )
+                    if cns == "host_ohos":
+                        hdi_by = hdi_passthrough_refs.get(lk, [])
+                        if hdi_by:
+                            reasons.append(
+                                f"GATE1B_BLOCKED_HDI_PASSTHROUGH(target={lk}, "
+                                f"count={len(hdi_by)}, by={sorted(set(hdi_by))[:5]})"
+                            )
                 if cns == "host_ohos" and lk in dlopen_allowlist:
                     reasons.append(f"GATE1_DLOPEN_ALLOWLIST({lk})")
 
@@ -1477,6 +1786,49 @@ def run_three_gate_closure(
                     f"GATE2_CONFIG_REF(count={len(path_hits)}, by={sorted(path_hits)[:5]})"
                 )
 
+            # Gate 2B: ELF .rodata / .abc hardcoded path/dir/subpath/basename/stem guard
+            # Strictly scoped to host_ohos .conf/.xml/.json/.cfg/.para/.dac (excludes .om/.omc)
+            if cns == "host_ohos" and ent.path.lower().endswith(GATE2B_CONFIG_EXTS):
+                g2b_hits: set[str] = set()
+                g2b_match_kinds: list[str] = []
+                for p_cand in (ent.full_path, ent.path):
+                    if p_cand in g2b_exact_paths:
+                        g2b_hits.update(g2b_exact_paths[p_cand])
+                        g2b_match_kinds.append(f"exact:{p_cand}")
+                    cur_dir = os.path.dirname(p_cand)
+                    while cur_dir and cur_dir != "/":
+                        if cur_dir in g2b_dir_prefixes:
+                            g2b_hits.update(g2b_dir_prefixes[cur_dir])
+                            g2b_match_kinds.append(f"dir:{cur_dir}")
+                        nxt = os.path.dirname(cur_dir)
+                        if nxt == cur_dir:
+                            break
+                        cur_dir = nxt
+                parts_rel = ent.path.lstrip("/").split("/")
+                for idx in range(len(parts_rel) - 1):
+                    sub = "/".join(parts_rel[idx:])
+                    if sub in g2b_rel_subpaths:
+                        g2b_hits.update(g2b_rel_subpaths[sub])
+                        g2b_match_kinds.append(f"subpath:{sub}")
+                if ent.basename in g2b_config_names:
+                    g2b_hits.update(g2b_config_names[ent.basename])
+                    g2b_match_kinds.append(f"basename:{ent.basename}")
+                for suf, s_by in g2b_suffix_patterns.items():
+                    if ent.basename.endswith(suf):
+                        g2b_hits.update(s_by)
+                        g2b_match_kinds.append(f"suffix:{suf}")
+                if not g2b_hits:
+                    for stem, st_by in g2b_config_stems.items():
+                        if ent.basename.startswith(stem + "_") or ent.basename.startswith(stem + "."):
+                            g2b_hits.update(st_by)
+                            g2b_match_kinds.append(f"stem:{stem}")
+                            break
+                if g2b_hits:
+                    reasons.append(
+                        f"GATE2B_BLOCKED_ELF_REF(match={','.join(sorted(set(g2b_match_kinds))[:3])}, "
+                        f"count={len(g2b_hits)}, by={sorted(g2b_hits)[:5]})"
+                    )
+
             # Gate 3: SHA-256 must be verified (non-empty 64-hex)
             if not ent.sha256 or len(ent.sha256) != 64:
                 reasons.append("GATE3_MISSING_SHA256")
@@ -1506,8 +1858,8 @@ def run_three_gate_closure(
             "category": cat,
             "candidate_reason": creason,
             "decision": "PRUNE_SAFE",
-            "gate1": {"dt_needed_refs": 0, "dlopen_refs": 0, "symlink_refs": 0, "pass": True},
-            "gate2": {"config_refs": 0, "protected": False, "pass": True},
+            "gate1": {"dt_needed_refs": 0, "hdi_passthrough_refs": 0, "dlopen_refs": 0, "symlink_refs": 0, "pass": True},
+            "gate2": {"config_refs": 0, "elf_rodata_refs": 0, "protected": False, "pass": True},
             "gate3": {"sha256_verified": True, "reversible_manifest": True, "pass": True},
         })
         ct = category_totals.setdefault(cat, {"files": 0, "bytes": 0})
@@ -1518,9 +1870,19 @@ def run_three_gate_closure(
         pt["bytes"] += ent.size
 
     blocked_items: list[dict[str, Any]] = []
+    gate1b_blocked_cnt = 0
+    gate2b_blocked_cnt = 0
     for ck in sorted(blocked.keys()):
         ent = key_to_entry[ck]
         cat, creason = candidates[ck]
+        rlist = blocked[ck]
+        has_g2b = any(r.startswith("GATE2B_BLOCKED_ELF_REF") for r in rlist)
+        has_g1b = any(r.startswith("GATE1B_BLOCKED_HDI_PASSTHROUGH") for r in rlist)
+        if has_g1b:
+            gate1b_blocked_cnt += 1
+        if has_g2b:
+            gate2b_blocked_cnt += 1
+        decision = "BLOCKED_ELF_REF" if has_g2b else ("BLOCKED_HDI_REF" if has_g1b else "BLOCKED")
         blocked_items.append({
             "partition": ent.partition,
             "path": ent.path,
@@ -1529,8 +1891,8 @@ def run_three_gate_closure(
             "sha256": ent.sha256,
             "category": cat,
             "candidate_reason": creason,
-            "decision": "BLOCKED",
-            "block_reasons": blocked[ck],
+            "decision": decision,
+            "block_reasons": rlist,
         })
 
     return {
@@ -1538,11 +1900,15 @@ def run_three_gate_closure(
         "total_regular_files_scanned": len(key_to_entry),
         "total_elf_files_parsed": sum(1 for e in key_to_entry.values() if e.is_elf),
         "total_config_files_scanned": len(cfg_tokens),
+        "total_gate1b_hdi_callers_indexed": len(elf_hdi_refs_by_key),
+        "total_gate2b_binaries_indexed": len(bin_g2b_refs_by_key),
         "candidates_total": len(candidates),
         "prune_safe_count": len(prune_safe_items),
         "prune_safe_bytes": sum(x["size_bytes"] for x in prune_safe_items),
         "blocked_count": len(blocked_items),
         "blocked_bytes": sum(x["size_bytes"] for x in blocked_items),
+        "gate1b_hdi_passthrough_blocked_count": gate1b_blocked_cnt,
+        "gate2b_elf_rodata_blocked_count": gate2b_blocked_cnt,
         "category_totals": category_totals,
         "partition_totals": partition_totals,
         "prune_safe": prune_safe_items,
@@ -2336,7 +2702,9 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         f"- **PRUNE_SAFE (4 EROFS Partitions)**: **`{p['prune_safe_count']:,}` files / `{file_reclaim_b:,} B` (`{file_reclaim_b / (1024*1024):.2f} MiB`)**",
         f"- **LP `anco_hmos_b` On-Demand Zeroing (`super.img` Slot 1)**: **`{anco_reclaim_b:,} B` (`{anco_reclaim_b / (1024*1024):.2f} MiB`)**",
         f"- **Combined Exact Reclaimable (4 EROFS + `anco_hmos_b` LP)**: **`{combined_reclaim_b:,} B` (`{combined_reclaim_b / (1024**3):.3f} GiB` / `{combined_reclaim_b / (1024*1024):.2f} MiB`)**",
-        f"- **Gate-Blocked (Protected / Referenced)**: `{p['blocked_count']:,}` files / `{p['blocked_bytes']:,} B`",
+        f"- **Gate-Blocked (Protected / Referenced)**: `{p['blocked_count']:,}` files / `{p['blocked_bytes']:,} B` "
+        f"(Gate 1B HDI passthrough: `{p.get('gate1b_hdi_passthrough_blocked_count', 0)}`, "
+        f"Gate 2B ELF .rodata/.abc: `{p.get('gate2b_elf_rodata_blocked_count', 0)}`)",
         "",
         "### Per-Category `PRUNE_SAFE` Breakdown",
         "",
@@ -2613,7 +2981,7 @@ def main(argv: list[str] | None = None) -> int:
                 nvme_root = anc / ".build_tmp/mod10c-fsp13-11p4"
                 break
         if nvme_root is None:
-            nvme_root = Path.home() / ".cache/uniohos-tmp/mod10c-fsp13-11p4"
+            nvme_root = Path.home() / ".cache/paeonia-tmp/mod10c-fsp13-11p4"
         if not nvme_root.exists():
             nvme_base_created = nvme_root
         nvme_root.mkdir(parents=True, exist_ok=True)

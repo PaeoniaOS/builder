@@ -162,6 +162,6 @@ static inline bool hmfs_compat_flexible_ssr_should_engage(unsigned int free_secs
 	return false;
 }
 
-/* Kernel-side implementation lives in UniOHOS-Devices/<vendor>-<soc>-kernel (GPL-2.0-only). */
+/* Kernel-side implementation lives in PaeoniaOS-Devices/<vendor>-<soc>-kernel (GPL-2.0-only). */
 
 #endif /* __F2FS_HMFS_IOCTL_COMPAT_H__ */

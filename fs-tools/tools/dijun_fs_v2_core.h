@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * dijun Topic 11 v2.0 Cross-Layer Filesystem, 64KB Large-Folio EROFS,
- * Zero-Compression Inlinecrypt F2FS v2, and Built-in LZ4P+ZSTD ZRAM Core Engine.
+ * Zero-Compression Inlinecrypt F2FS, and Built-in LZ4P+ZSTD ZRAM Core Engine.
  *
  * Pure C11 header-clean implementation (thread-safe, zero global mutable state).
  * Shared by AArch64 device CLI (dijun_fs_v2_tool), host validator, and
@@ -182,7 +182,7 @@ typedef enum {
     DIJUN_V2_EROFS_TIER0_PLAIN_64K = 0, /* 0B pcluster, unencoded FLAT_PLAIN/INLINE, align_blocks=1 */
     DIJUN_V2_EROFS_TIER1_FAST4K = 1,    /* 4KB pcluster, alg 0 (lz4hc,12): bin & .ko */
     DIJUN_V2_EROFS_TIER1_CODE16K = 2,   /* 16KB pcluster, alg 0 (lz4hc,12): regular libs/.abc */
-    DIJUN_V2_EROFS_TIER2_COLD64K = 3    /* 64KB pcluster, alg 1 (zstd,15): fonts/models/cfgs */
+    DIJUN_V2_EROFS_TIER2_COLD64K = 3    /* 64KB pcluster, alg 1 (zstd,9): fonts/models/cfgs */
 } dijun_v2_erofs_tier_t;
 
 typedef struct {
@@ -476,19 +476,19 @@ static inline int dijun_v2_erofs_classify_path(
         return 0;
     }
 
-    /* Tier-2: Cold static assets (fonts, ICU, models, configs) -> 64KB zstd,15 */
+    /* Tier-2: Cold static assets (fonts, ICU, models, configs) -> 64KB zstd,9 */
     out->tier = DIJUN_V2_EROFS_TIER2_COLD64K;
     out->pcluster_bytes = 65536;
     out->alg_index = 1;
     out->align_blocks = 1;
     out->require_flat_plain = false;
-    out->tier_name = "TIER2_STATIC_64K_ZSTD15";
-    out->reason = "cold_static_asset_64k_zstd15";
+    out->tier_name = "TIER2_STATIC_64K_ZSTD9";
+    out->reason = "cold_static_asset_64k_zstd9";
     return 0;
 }
 
 /* =========================================================================
- * 3. Layer 3: Mainline 6.18.65 /data F2FS v2 Zero-Compression Policy
+ * 3. Layer 3: Mainline 6.18.65 /data F2FS Zero-Compression Policy
  *    - 100% ZERO compression (no compress_* allowed!) for 4.2 GB/s inlinecrypt DMA
  *    - Mandatory nat_bits + discard + inlinecrypt + atgc + gc_merge +
  *      age_extent_cache + checkpoint_merge + fsync_mode=nobarrier + memory=normal

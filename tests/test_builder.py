@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: Apache-2.0
-"""Unit tests for uniohos-builder CLI, YAML parser, and safety invariants."""
+"""Unit tests for paeonia-builder CLI, YAML parser, and safety invariants."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ class TestUniOhosBuilder(unittest.TestCase):
         recipe["device"]["codename"] = "xring_tablet_sample"
         recipe["device"]["form_factor"] = "tablet"
         recipe["soc"]["bsp_profile"] = "xiaomi/xring_tablet_sample"
-        recipe["soc"]["device_overlay_repo"] = "UniOHOS-Devices/xiaomi-xring-tablet-overlay"
+        recipe["soc"]["device_overlay_repo"] = "PaeoniaOS-Devices/xiaomi-xring-tablet-overlay"
         self.assertEqual(validate_device_recipe(recipe), [])
 
     def test_stage4_day0_enforcing_pc_without_ab_or_bypass(self) -> None:
@@ -50,8 +50,8 @@ class TestUniOhosBuilder(unittest.TestCase):
             },
             "soc": {
                 "family": "x86_64-generic",
-                "bsp_repo": "UniOHOS-Devices/example-x86-bsp",
-                "kernel_repo": "UniOHOS-Devices/example-x86-kernel",
+                "bsp_repo": "PaeoniaOS-Devices/example-x86-bsp",
+                "kernel_repo": "PaeoniaOS-Devices/example-x86-kernel",
             },
             "compatibility": {"core_min_version": "0.1.0", "builder_min_version": "0.1.0"},
             "engineering_stage": "stage-4",
@@ -113,6 +113,41 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertEqual(plan["mode"], "dry_run")
         self.assertEqual(plan["remote_blob_downloads"], 0)
         self.assertEqual(len(plan["steps"]), 5)
+
+    def test_pyproject_script_entrypoints_resolve_to_main(self) -> None:
+        import contextlib
+        import importlib
+        import io
+        import re
+
+        pyproject_path = os.path.join(ROOT, "pyproject.toml")
+        with open(pyproject_path, "rb") as fh:
+            raw = fh.read()
+        try:
+            import tomllib  # type: ignore[import-not-found]
+            scripts = tomllib.loads(raw.decode("utf-8"))["project"]["scripts"]
+        except ImportError:
+            m = re.search(r"\[project\.scripts\]\s*\n(.*?)(?:\n\[|\Z)", raw.decode("utf-8"), re.S)
+            self.assertIsNotNone(m)
+            scripts = {}
+            for line in m.group(1).splitlines():
+                line = line.strip()
+                if "=" in line and not line.startswith("#"):
+                    k, v = line.split("=", 1)
+                    scripts[k.strip()] = v.strip().strip('"').strip("'")
+        for cli_name in ("paeonia-builder", "uniohos-builder"):
+            self.assertIn(cli_name, scripts)
+            target = scripts[cli_name]
+            self.assertEqual(target, "uniohos_builder.cli:main")
+            mod_name, attr_name = target.split(":", 1)
+            fn = getattr(importlib.import_module(mod_name), attr_name)
+            self.assertIs(fn, builder_main)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = fn(["open-base-info", "--json"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertEqual(payload["proprietary_blobs_bytes"], 0)
 
 
 if __name__ == "__main__":

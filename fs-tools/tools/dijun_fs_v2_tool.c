@@ -25,13 +25,9 @@ static int emit_super_hints(FILE *fp, bool two_col)
     fprintf(fp, "# uncompressed (pcluster=0, unencoded FLAT_PLAIN/FLAT_INLINE -> mapping_set_large_folios()).\n");
     fprintf(fp, "# fsck.f2fs and mkfs.f2fs MUST remain in Tier-1a (4096 lz4hc), NEVER Tier-0.\n");
     fprintf(fp, "#\n");
-    fprintf(fp, "# Recommended mkfs.erofs CLIs (erofs-utils 1.9.4 + patch 0003):\n");
-    fprintf(fp, "#   --fast-dev (daily iteration, full multi-core without -Ededupe):\n");
-    fprintf(fp, "#     mkfs.erofs --workers=16 -b4096 -C65536 -zlz4hc,level=6:zstd,level=6 \\\n");
-    fprintf(fp, "#                -Eztailpacking --compress-hints=<this_file>\n");
-    fprintf(fp, "#   --release (milestone archive, note -Ededupe runs single-threaded in 1.9.4):\n");
-    fprintf(fp, "#     mkfs.erofs --workers=1 -b4096 -C65536 -zlz4hc,level=12:zstd,level=15 \\\n");
-    fprintf(fp, "#                -Ededupe,ztailpacking --compress-hints=<this_file>\n");
+    fprintf(fp, "# Recommended mkfs.erofs CLI (erofs-utils 1.9.4 + patch 0003, unified single profile):\n");
+    fprintf(fp, "#   mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 \\\n");
+    fprintf(fp, "#              -Eztailpacking --compress-hints=<this_file>\n");
     fprintf(fp, "#\n");
     fprintf(fp, "# Tier-0 (~650 MB hot code + pre-compressed media/pkg): 0B pcluster = unencoded (4KB block aligned, zero 64KB LBA padding)\n");
     fprintf(fp, "# 1) Core linker, musl, IPC, HILOG & base system libs\n");
@@ -65,7 +61,7 @@ static int emit_super_hints(FILE *fp, bool two_col)
         fprintf(fp, "4096 0 ^/?.*\\.ko$\n");
         fprintf(fp, "# Tier-1b (16KB alg 0 = lz4hc,12): ZIP_STORED .hap/.hsp packages + remaining shared libraries & bytecode\n");
         fprintf(fp, "16384 0 ^/?.*\\.(hap|hsp|z\\.so|so(\\.[0-9]+)*|abc|an|odex|vdex|oat|art|elf)$\n");
-        fprintf(fp, "# Tier-2 (64KB alg 1 = zstd,15): cold static assets (fonts, ICU, models, configs)\n");
+        fprintf(fp, "# Tier-2 (64KB alg 1 = zstd,9): cold static assets (fonts, ICU, models, configs)\n");
         fprintf(fp, "65536 1 ^/?.*$\n");
     }
     return 0;
@@ -77,6 +73,9 @@ static int emit_container_hints(FILE *fp, bool two_col)
     fprintf(fp, "# dijun External Container (/data/dijun-ext/*.erofs) 64KB Large-Folio EROFS Rules\n");
     fprintf(fp, "# Paired with CONFIG_EROFS_FS_BACKED_BY_FILE=y + CONFIG_FUSE_PASSTHROUGH=y\n");
     fprintf(fp, "# Note: Android-only canonical file is bsp/anco-runtime/configs/erofs_compress_hints_anco_v2.txt\n");
+    fprintf(fp, "# Recommended mkfs.erofs CLI (erofs-utils 1.9.4 + patch 0003, unified single profile):\n");
+    fprintf(fp, "#   mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 \\\n");
+    fprintf(fp, "#              -Eztailpacking --compress-hints=<this_file>\n");
     fprintf(fp, "# Tier-0 (0B pcluster = unencoded, zero 64KB LBA padding): ART, boot AOT, Bionic, HWUI, Vulkan, FEX/Box64\n");
     fprintf(fp, "0 ^/?(.*/)?(linker64|ld-linux-aarch64.*\\.so(\\.[0-9]+)*|libc\\.so|libc\\+\\+\\.so|libm\\.so|libdl\\.so|libselinux\\.so)$\n");
     fprintf(fp, "0 ^/?(.*/)?(libart\\.so|libartbase\\.so|libartpalette.*\\.so|libdexfile\\.so|libopenjdk.*\\.so|libnativebridge.*\\.so|libandroid_runtime\\.so)$\n");
@@ -97,7 +96,7 @@ static int emit_container_hints(FILE *fp, bool two_col)
         fprintf(fp, "4096 0 ^/?((system|vendor|system_ext|product|usr)/)?(s?bin)/[^/]+$\n");
         fprintf(fp, "# Tier-1b (16KB alg 0 = lz4hc): .apk/.jar packages + remaining shared libraries & dex/oat\n");
         fprintf(fp, "16384 0 ^/?.*\\.(apk|jar|so(\\.[0-9]+)*|odex|vdex|oat|art|elf)$\n");
-        fprintf(fp, "# Tier-2 (64KB alg 1 = zstd): cold static assets\n");
+        fprintf(fp, "# Tier-2 (64KB alg 1 = zstd,9): cold static assets\n");
         fprintf(fp, "65536 1 ^/?.*$\n");
     }
     return 0;
