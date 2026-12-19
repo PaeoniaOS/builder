@@ -2,11 +2,11 @@
 
 # PaeoniaOS/builder
 
-[![CI 状态](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml/badge.svg)](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml) [![最新版本](https://img.shields.io/github/v/release/PaeoniaOS/builder?include_prereleases&label=Release)](https://github.com/PaeoniaOS/builder/releases) [![开源许可证: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-23644C)](LICENSE) [![官方文档站](https://img.shields.io/badge/Docs-PaeoniaOS_Portal-D62846)](https://paeoniaos.github.io/docs/zh/tools/builder)
+[![CI 状态](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml/badge.svg)](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml) [![最新版本](https://img.shields.io/github/v/release/PaeoniaOS/builder?include_prereleases&label=%E7%89%88%E6%9C%AC)](https://github.com/PaeoniaOS/builder/releases) [![开源许可证：Apache-2.0](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-Apache--2.0-23644C)](LICENSE) [![官方文档站](https://img.shields.io/badge/%E6%96%87%E6%A1%A3-PaeoniaOS_%E4%B8%AD%E6%96%87%E9%97%A8%E6%88%B7-D62846)](https://paeoniaos.github.io/docs/zh/tools/builder)
 
 **PaeoniaOS 机型配方校验、本地 BYOF 合成规划、文件系统工具链（`fs-tools`）与真机热调夹具**
 
-> **官方文档专题**：[Builder 构建与 BYOF 规划文档 — PaeoniaOS 文档站](https://paeoniaos.github.io/docs/zh/tools/builder)  
+> **官方文档专题**：[Builder 构建与 BYOF 规划文档：PaeoniaOS 文档站](https://paeoniaos.github.io/docs/zh/tools/builder)  
 > **开发阶段与合规说明**：PaeoniaOS 处于早期迭代阶段，接口与目录结构仍可能调整。公开仓库仅存放开源代码、构建配方与文档，不托管任何闭源固件或商业预编译镜像；完整合规与非官方关联说明见 [`LEGAL.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.zh-CN.md)。
 
 ---
@@ -18,7 +18,7 @@
 | [`uniohos_builder/`](uniohos_builder/) | 零第三方依赖 Python CLI 包（`validate-device`、`open-base-info`、`byof-plan`）。 |
 | [`schemas/device.schema.json`](schemas/device.schema.json) | 面向 [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices) 的声明式机型 JSON Schema（`draft/2020-12`）。 |
 | [`examples/`](examples/) | 参考声明式机型配方示例（如 `dijun-reference.yaml`）。 |
-| [`fs-tools/`](fs-tools/) | 通用 `64KB PTE_CONT` Tier-0 EROFS 打包规则（`erofs_v2_64k_packer.py`）、`HMFS` UAPI `ioctl` 头文件与 C 文件系统工具。 |
+| [`fs-tools/`](fs-tools/) | 统一 16 核单档 EROFS 打包规则（`64 KiB` 簇、`>= 64 KiB` 热代码免压、无空洞对齐；`erofs_v2_64k_packer.py`）、`HMFS` UAPI `ioctl` 头文件与 C 文件系统工具。 |
 | [`harness/`](harness/) | 单子系统 `MS_BIND` 热挂载夹具 [`hotbind_test_harness.sh`](harness/hotbind_test_harness.sh)（默认 `--dry-run`）。 |
 | [`tests/`](tests/) 与 [`scripts/`](scripts/) | 单元测试套件（`test_builder.py`）与仓库卫生门禁（`check_hygiene.py`）。 |
 
@@ -33,7 +33,7 @@
 3. **方式 B：本地 BYOF 固件合成规划（`byof-plan`）**：
    生成 5 步 `--dry-run` 纯离线合成规划（社区仓库 0 字节闭源托管）；端到端本地提取与全自动镜像拼装流水线正在持续补齐。
 4. **文件系统工具链与真机热调夹具（`fs-tools/` 与 `harness/`）**：
-   统一维护通用 `64KB PTE_CONT` Tier-0 EROFS 打包与对齐规则（`erofs_v2_64k_packer.py`）、用户态 `HMFS` UAPI `ioctl` 头文件，以及单子系统 `MS_BIND` 热挂载验证夹具 `harness/hotbind_test_harness.sh`（默认 `--dry-run`）。板级 `fstab` 与挂载脚本位于 `PaeoniaOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。
+   统一维护 16 核单档 EROFS 打包规则（`64 KiB` 簇、`>= 64 KiB` 热代码免压、无空洞对齐；`erofs_v2_64k_packer.py`）、用户态 `HMFS` UAPI `ioctl` 头文件，以及单子系统 `MS_BIND` 热挂载验证夹具 `harness/hotbind_test_harness.sh`（默认 `--dry-run`）。板级 `fstab` 与挂载脚本位于 `PaeoniaOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。
 
 ### 双槽线刷与 Windows 批处理纯 ASCII 契约
 
@@ -42,7 +42,7 @@
 
 ---
 
-## 3. 快速上手（30 秒 CLI 与单测）
+## 3. 快速上手（CLI 与单测）
 
 ```bash
 pip install -e .
@@ -63,7 +63,7 @@ python3 scripts/check_hygiene.py
 
 ---
 
-## 4. 上下游协同与关联仓库
+## 4. 相关仓库
 
 - **官方文档站点**：[Builder 构建与 BYOF 规划专题](https://paeoniaos.github.io/docs/zh/tools/builder)
 - **声明式机型总表**：[`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices)
