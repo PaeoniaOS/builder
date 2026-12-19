@@ -14,6 +14,7 @@ SCRATCH="$1"
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 TARGET="${SCRIPT_DIR}/../scripts/dijun_readahead_stage.sh"
 CFG="${SCRIPT_DIR}/../configs/init.dijun.storage_readahead.cfg"
+M4_CFG="${SCRIPT_DIR}/../../perf-standby/configs/init.dijun.m4.cfg"
 
 [ -f "$TARGET" ] || { echo "FAIL: missing $TARGET" >&2; exit 1; }
 PASS_CNT=0
@@ -55,6 +56,12 @@ if grep -nE '\blocal\b|\[\[|\bawk\b|\bsed\b|\bperl\b|\\\||erofs_worker|sdc86/que
 fi
 if [ -f "$CFG" ] && grep -q '/sys/block/sdc/queue/read_ahead_kb' "$CFG"; then
     fail "hardcoded sdc write still present in $CFG"
+fi
+if [ -f "$M4_CFG" ] && grep -q '/sys/block/sdc/queue/read_ahead_kb' "$M4_CFG"; then
+    fail "hardcoded sdc write still present in $M4_CFG"
+fi
+if [ -f "$M4_CFG" ] && ! grep -q 'dijun_readahead_stage.sh --apply --stage early-fs' "$M4_CFG"; then
+    fail "missing dynamic dijun_readahead_stage.sh call in $M4_CFG"
 fi
 pass "POSIX sh -n and Toybox/config hygiene scan"
 

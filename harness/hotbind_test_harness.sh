@@ -4,7 +4,8 @@
 #
 # 核心安全与兼容铁律：
 #   1. 默认 --dry-run；环境变量 FORCE_DRY_RUN=1 具有最高优先级，强制离线自检，绝不触碰设备。
-#   2. 严格 POSIX sh；宿主机/设备端零 recursive-remove；设备侧严格零 tr、零 awk、零 grep \|、零 hidumper、
+#   2. 严格 POSIX sh；宿主机/设备端零 recursive-remove；设备侧严格零 tr、零 awk、零 unzip、零 grep \|、零 hidumper、
+#      零 system_b 56 枚悬空 toybox 符号链（含 usleep；裸 ulimit 为 mksh 内建，仅禁外部/toybox ulimit）、
 #      零双零 grep -c || echo 0、零 ${spec%%|*}。
 #   3. 设备通信严格经 `probe_rw.py` + `flash_and_verify_r210.py` (`safe_exec`) 在 PID1 挂载命名空间
 #      `nsenter -t 1 -m` 下执行：防重复挂载检查 + `mount -o bind` + 端到端 SHA-256 校验 +
@@ -22,9 +23,9 @@ set -eu
 # ---------------------------------------------------------------------------
 # 1. 常量与真实依赖锚点
 # ---------------------------------------------------------------------------
-PROJECT_ROOT="${UNIOHOS_WORKSPACE:-$(pwd)}"
-PROBE_RW_DIR="${UNIOHOS_PROBE_RW_DIR:-$PROJECT_ROOT/tools/oled-guard}"
-PREV_COLLECTOR="${UNIOHOS_COLLECTOR_SCRIPT:-$PROJECT_ROOT/tools/flash_and_verify.py}"
+PROJECT_ROOT="${PAEONIA_WORKSPACE:-${UNIOHOS_WORKSPACE:-$(pwd)}}"
+PROBE_RW_DIR="${PAEONIA_PROBE_RW_DIR:-${UNIOHOS_PROBE_RW_DIR:-$PROJECT_ROOT/tools/oled-guard}}"
+PREV_COLLECTOR="${PAEONIA_COLLECTOR_SCRIPT:-${UNIOHOS_COLLECTOR_SCRIPT:-$PROJECT_ROOT/tools/flash_and_verify.py}}"
 HDC_BIN="${HDC_BIN:-${HOME}/.local/bin/hdc}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 
@@ -59,7 +60,7 @@ usage() {
   --sandbox <mode>         挂载命名空间模式: pid1(默认) | chipset | system
   --hdc-check <subsys_id>  可选：在 --apply 后于宿主机通过 hdc shell 执行 hidumper -s <id>
   --keep-screen            默认测后强制 BRI=0 息屏；仅明确传此项时跳过强制息屏
-  --log-dir <dir>          指定本轮日志目录（默认 .uniohos-logs/hb_<ts>）
+  --log-dir <dir>          指定本轮日志目录（默认 .paeonia-logs/hb_<ts>）
   -h, --help               显示帮助
 EOF
 }
@@ -659,7 +660,7 @@ if [ "$HB_SVC" != "none" ]; then
     if [ -z "$_cur_pid" ] || [ "$_cur_pid" != "$_pre_pid" ]; then
       break
     fi
-    usleep 200000 2>/dev/null || sleep 1
+    sleep 0.2 2>/dev/null || sleep 1
     _w=$((_w + 1))
   done
   param set ohos.ctl.start "$HB_SVC" 2>/dev/null || true
@@ -670,7 +671,7 @@ if [ "$HB_SVC" != "none" ]; then
     if [ -n "$_post_pid" ]; then
       break
     fi
-    usleep 200000 2>/dev/null || sleep 1
+    sleep 0.2 2>/dev/null || sleep 1
     _w2=$((_w2 + 1))
   done
   echo "SVC_POST_PID=${_post_pid:-DOWN}"
@@ -703,7 +704,7 @@ if [ "$HB_PRE_STOP" = "1" ] && [ "$HB_SVC" != "none" ]; then
     if [ -z "$_cur_pid" ] || [ "$_cur_pid" != "$_pre_pid" ]; then
       break
     fi
-    usleep 200000 2>/dev/null || sleep 1
+    sleep 0.2 2>/dev/null || sleep 1
     _w=$((_w + 1))
   done
 fi
@@ -765,7 +766,7 @@ if [ "$HB_PRE_STOP" = "1" ] && [ "$HB_SVC" != "none" ]; then
     if [ -n "$_post_pid" ]; then
       break
     fi
-    usleep 200000 2>/dev/null || sleep 1
+    sleep 0.2 2>/dev/null || sleep 1
     _w2=$((_w2 + 1))
   done
   echo "SVC_POST_PID=${_post_pid:-DOWN}"
@@ -849,16 +850,776 @@ assert "nsenter -t 1 -m" in code_body, "Missing nsenter -t 1 -m"
 assert "mount -o bind" in code_body, "Missing mount -o bind"
 assert "ohos.ctl.stop" in code_body and "ohos.ctl.start" in code_body, "Missing single-service restart"
 
+DANGLING_TOYBOX_APPLETS_55 = (
+    "acpi", "arch", "ascii", "blockdev", "bunzip2", "bzcat", "chattr", "chrt",
+    "devmem", "dnsdomainname", "eject", "fsfreeze", "getconf", "halt", "hwclock",
+    "i2cdetect", "i2cdump", "i2cget", "i2cset", "inotifyd", "install", "ionice",
+    "iorenice", "killall5", "logger", "login", "losetup", "lspci", "lsusb",
+    "makedevs", "microcom", "mix", "mkpasswd", "modinfo", "nbd-client", "oneit",
+    "partprobe", "passwd", "pivot_root", "pmap", "poweroff", "prlimit", "renice",
+    "rfkill", "sendevent", "setfattr", "shred", "sntp", "switch_root", "tunctl",
+    "unshare", "usleep", "vconfig", "vmstat", "w",
+)
+# 56th dangling symlink on system_b: /system/bin/ulimit -> toybox (bare `ulimit` is an mksh builtin!)
+DANGLING_TOYBOX_BUILTIN_SHADOW = ("ulimit",)
+MISSING_DEVICE_CMDS = ("awk", "tr", "unzip")
+HARNESS_FORBIDDEN_CMDS = ("hidumper",)
+assert len(set(DANGLING_TOYBOX_APPLETS_55) | set(DANGLING_TOYBOX_BUILTIN_SHADOW)) == 56
+
+_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_SHELL_NAMES = frozenset(("sh", "ash", "dash", "mksh", "bash"))
+_KEEP_CMD_POS_KW = frozenset(("if", "then", "elif", "else", "while", "until", "do", "!", "{", "fi", "done", "}"))
+_REDIR_CHARS = frozenset(("<", ">"))
+_OP_CHARS = frozenset((";", "&", "|", "(", ")", "\n", "<", ">"))
+
+
+def check_device_shell_hygiene(code, block_hidumper=True):
+    forbidden_bare = set(DANGLING_TOYBOX_APPLETS_55) | set(MISSING_DEVICE_CMDS)
+    if block_hidumper:
+        forbidden_bare |= set(HARNESS_FORBIDDEN_CMDS)
+    dangling_set = set(DANGLING_TOYBOX_APPLETS_55)
+    shadow_set = set(DANGLING_TOYBOX_BUILTIN_SHADOW)
+    issues = []
+
+    def _add(msg):
+        issues.append(msg)
+
+    def _cmd_base(tok):
+        return tok.rsplit("/", 1)[-1]
+
+    def _skip_opts(tokens, val_opts, short_val_chars=""):
+        k = 0
+        while k < len(tokens):
+            cur = tokens[k][1]
+            if cur == "--":
+                return k + 1
+            if cur in val_opts:
+                k += 2
+                continue
+            if cur.startswith("--") and "=" in cur:
+                k += 1
+                continue
+            if cur.startswith("-") and cur != "-":
+                if short_val_chars and not cur.startswith("--"):
+                    takes_next = False
+                    for pos_c, ch_c in enumerate(cur[1:]):
+                        if ch_c in short_val_chars:
+                            takes_next = (pos_c == len(cur) - 2)
+                            break
+                    k += 2 if takes_next else 1
+                    continue
+                k += 1
+                continue
+            break
+        return k
+
+    def _check_grep_args(args):
+        fixed = False
+        k = 0
+        while k < len(args):
+            dec = args[k][1]
+            if dec == "--":
+                break
+            if dec == "--fixed-strings":
+                fixed = True
+                k += 1
+                continue
+            if dec in ("--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--label"):
+                k += 2
+                continue
+            if dec.startswith("--"):
+                k += 1
+                continue
+            if dec.startswith("-") and dec != "-":
+                takes_next = False
+                for pos_c, ch_c in enumerate(dec[1:]):
+                    if ch_c in "efmABC":
+                        takes_next = (pos_c == len(dec) - 2)
+                        break
+                    if ch_c == "F":
+                        fixed = True
+                k += 2 if takes_next else 1
+                continue
+            k += 1
+        if fixed:
+            return
+        for _, dec, _, _ in args:
+            if "\\|" in dec:
+                _add(f"forbidden grep BRE alternation '\\|' in arg {dec!r}")
+
+    def _is_shell_cmd(words):
+        idx = 0
+        while idx < len(words) and words[idx][3]:
+            idx += 1
+        while idx < len(words):
+            b = _cmd_base(words[idx][1])
+            if b in _SHELL_NAMES:
+                return True
+            rest = words[idx + 1:]
+            if b == "time":
+                idx += 1 + _skip_opts(rest, ())
+            elif b in ("command", "nohup", "setsid"):
+                idx += 1 + _skip_opts(rest, ())
+            elif b == "exec":
+                idx += 1 + _skip_opts(rest, ("-a",), "a")
+            elif b == "nice":
+                idx += 1 + _skip_opts(rest, ("-n", "--adjustment"), "n")
+            elif b == "nsenter":
+                idx += 1 + _skip_opts(rest, ("-t", "-S", "-G", "-r", "-w"), "tSGrw")
+            elif b == "timeout":
+                idx += 1 + _skip_opts(rest, ("-k", "-s", "--kill-after", "--signal"), "ks") + 1
+            elif b == "chroot":
+                idx += 1 + _skip_opts(rest, ("--userspec", "--groups")) + 1
+            elif b == "env":
+                k = 0
+                while k < len(rest):
+                    cur = rest[k][1]
+                    if cur == "--":
+                        k += 1
+                        break
+                    if cur in ("-u", "-C", "--unset", "--chdir"):
+                        k += 2
+                        continue
+                    if cur == "-S" and k + 1 < len(rest):
+                        sub0 = rest[k + 1][1].split()
+                        return bool(sub0 and _cmd_base(sub0[0]) in _SHELL_NAMES)
+                    if cur.startswith("--split-string="):
+                        sub0 = cur.split("=", 1)[1].split()
+                        return bool(sub0 and _cmd_base(sub0[0]) in _SHELL_NAMES)
+                    if cur.startswith("-") and cur != "-" and not cur.startswith("--"):
+                        takes_next = False
+                        for pos_c, ch_c in enumerate(cur[1:]):
+                            if ch_c == "S":
+                                tail_s = cur[2 + pos_c:]
+                                if not tail_s and k + 1 < len(rest):
+                                    tail_s = rest[k + 1][1]
+                                sub0 = tail_s.split()
+                                return bool(sub0 and _cmd_base(sub0[0]) in _SHELL_NAMES)
+                            if ch_c in "uC":
+                                takes_next = (pos_c == len(cur) - 2)
+                                break
+                        k += 2 if takes_next else 1
+                        continue
+                    if cur.startswith("--") or rest[k][3] or _ASSIGN_RE.match(cur):
+                        k += 1
+                        continue
+                    break
+                idx += 1 + k
+            else:
+                break
+        return False
+
+    def _inspect_cmd(tokens, force_external, depth):
+        if not tokens or depth > 16:
+            return
+        raw0, cmd, _, _ = tokens[0]
+        if not cmd or (raw0.startswith("$") and "/" not in cmd):
+            return
+        base = _cmd_base(cmd)
+        if base in forbidden_bare:
+            kind = "dangling toybox symlink" if base in dangling_set else "forbidden command"
+            _add(f"{kind}: {cmd!r}")
+            return
+        if base in shadow_set and ("/" in cmd or force_external):
+            _add(f"dangling external toybox symlink (bare builtin only): {cmd!r}")
+            return
+        rest = tokens[1:]
+        if base == "toybox":
+            k = 1 if (rest and rest[0][1] == "--") else 0
+            if k < len(rest):
+                sub = rest[k][1]
+                if sub in forbidden_bare or sub in shadow_set:
+                    _add(f"forbidden toybox applet: 'toybox {sub}'")
+                elif sub in ("grep", "egrep"):
+                    _check_grep_args(rest[k + 1:])
+                else:
+                    _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base in ("grep", "egrep"):
+            _check_grep_args(rest)
+            return
+        if base == "time":
+            k = _skip_opts(rest, ())
+            if k < len(rest):
+                _inspect_cmd(rest[k:], force_external, depth + 1)
+            return
+        if base == "command":
+            k = 0
+            probe_mode = False
+            while k < len(rest):
+                opt = rest[k][1]
+                if opt == "--":
+                    k += 1
+                    break
+                if re.fullmatch(r"-[pvV]+", opt):
+                    if "v" in opt or "V" in opt:
+                        probe_mode = True
+                    k += 1
+                    continue
+                break
+            if probe_mode:
+                for _, tdec, _, _ in rest[k:]:
+                    tb = _cmd_base(tdec)
+                    if tb in forbidden_bare:
+                        _add(f"command -v/-V probes forbidden/dangling command: {tdec!r}")
+                    elif tb in shadow_set and "/" in tdec:
+                        _add(f"command -v/-V probes dangling external symlink: {tdec!r}")
+            elif k < len(rest):
+                _inspect_cmd(rest[k:], False, depth + 1)
+            return
+        if base in ("which", "type"):
+            k = _skip_opts(rest, ())
+            for _, tdec, _, _ in rest[k:]:
+                tb = _cmd_base(tdec)
+                if tb in forbidden_bare:
+                    _add(f"{base} probes forbidden/dangling command: {tdec!r}")
+                elif tb in shadow_set and (base == "which" or "/" in tdec):
+                    _add(f"{base} probes dangling external symlink: {tdec!r}")
+            return
+        if base == "exec":
+            k = _skip_opts(rest, ("-a",), "a")
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base == "env":
+            k = 0
+            while k < len(rest):
+                cur = rest[k][1]
+                if cur == "--":
+                    k += 1
+                    break
+                if cur in ("-u", "-C", "--unset", "--chdir"):
+                    k += 2
+                    continue
+                if cur == "-S" and k + 1 < len(rest):
+                    _parse_region("env " + rest[k + 1][1], 0, False, depth + 1)
+                    return
+                if cur.startswith("--split-string="):
+                    _parse_region("env " + cur.split("=", 1)[1], 0, False, depth + 1)
+                    return
+                if cur.startswith("-") and cur != "-" and not cur.startswith("--"):
+                    takes_next = False
+                    for pos_c, ch_c in enumerate(cur[1:]):
+                        if ch_c == "S":
+                            tail_s = cur[2 + pos_c:]
+                            if not tail_s and k + 1 < len(rest):
+                                tail_s = rest[k + 1][1]
+                            _parse_region("env " + tail_s, 0, False, depth + 1)
+                            return
+                        if ch_c in "uC":
+                            takes_next = (pos_c == len(cur) - 2)
+                            break
+                    k += 2 if takes_next else 1
+                    continue
+                if cur.startswith("--") or rest[k][3] or _ASSIGN_RE.match(cur):
+                    k += 1
+                    continue
+                break
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base in ("nohup", "setsid"):
+            k = _skip_opts(rest, ())
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base == "nice":
+            k = _skip_opts(rest, ("-n", "--adjustment"), "n")
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base == "timeout":
+            k = _skip_opts(rest, ("-k", "-s", "--kill-after", "--signal"), "ks") + 1
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base == "chroot":
+            k = _skip_opts(rest, ("--userspec", "--groups")) + 1
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base == "nsenter":
+            k = _skip_opts(rest, ("-t", "-S", "-G", "-r", "-w"), "tSGrw")
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base == "xargs":
+            k = _skip_opts(rest, ("-n", "-L", "-I", "-P", "-d", "-E", "-s", "-a", "-R"), "nLIPdEsaR")
+            if k < len(rest):
+                _inspect_cmd(rest[k:], True, depth + 1)
+            return
+        if base in _SHELL_NAMES:
+            k = 0
+            has_c = False
+            while k < len(rest):
+                cur = rest[k][1]
+                if cur == "--":
+                    k += 1
+                    break
+                if cur in ("-o", "+o"):
+                    k += 2
+                    continue
+                if (cur.startswith("-") or cur.startswith("+")) and len(cur) > 1 and not cur.startswith("--"):
+                    takes_next = False
+                    for pos_c, ch_c in enumerate(cur[1:]):
+                        if ch_c == "o":
+                            takes_next = (pos_c == len(cur) - 2)
+                            break
+                        if cur.startswith("-") and ch_c == "c":
+                            has_c = True
+                    k += 2 if takes_next else 1
+                    continue
+                break
+            if has_c and k < len(rest):
+                _parse_region(rest[k][1], 0, False, depth + 1)
+            return
+        if base == "eval":
+            k = 1 if (rest and rest[0][1] == "--") else 0
+            if k < len(rest):
+                _parse_region(" ".join(t[1] for t in rest[k:]), 0, False, depth + 1)
+            return
+
+    def _flush_cmd(words, depth):
+        idx = 0
+        while idx < len(words) and words[idx][3]:
+            idx += 1
+        if idx < len(words):
+            _inspect_cmd(words[idx:], False, depth)
+
+    def _scan_backtick(src, pos, in_dquote, depth):
+        n = len(src)
+        i = pos + 1
+        buf = []
+        while i < n:
+            ch = src[i]
+            if ch == "\\" and i + 1 < n:
+                nxt = src[i + 1]
+                if nxt == "\n":
+                    i += 2
+                    continue
+                if nxt in ("$", "`", "\\") or (in_dquote and nxt == '"'):
+                    buf.append(nxt)
+                    i += 2
+                    continue
+                buf.append("\\")
+                buf.append(nxt)
+                i += 2
+                continue
+            if ch == "`":
+                i += 1
+                break
+            buf.append(ch)
+            i += 1
+        if depth <= 16:
+            _parse_region("".join(buf), 0, False, depth + 1)
+        return i
+
+    def _scan_param_brace(src, pos, depth):
+        n = len(src)
+        i = pos + 2
+        bdepth = 1
+        while i < n and bdepth > 0:
+            ch = src[i]
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                i += 1
+                while i < n and src[i] != "'":
+                    i += 1
+                if i < n:
+                    i += 1
+                continue
+            if ch == '"':
+                i = _scan_dquote(src, i, depth, None)
+                continue
+            if ch == "$" and i + 1 < n and src[i + 1] == "(":
+                i = _scan_dollar_paren(src, i, depth)
+                continue
+            if ch == "$" and i + 1 < n and src[i + 1] == "{":
+                bdepth += 1
+                i += 2
+                continue
+            if ch == "`":
+                i = _scan_backtick(src, i, False, depth)
+                continue
+            if ch == "}":
+                bdepth -= 1
+                i += 1
+                continue
+            i += 1
+        return i
+
+    def _scan_dollar_paren(src, pos, depth):
+        if depth > 16:
+            return pos + 2
+        if src[pos:pos + 3] == "$((":
+            # Distinguish arithmetic $((...)) from nested subshell $((cmd) | cmd)
+            n = len(src)
+            j = pos + 3
+            pdepth = 0
+            while j < n:
+                ch = src[j]
+                if ch == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if ch == "'" or ch == '"':
+                    return _parse_region(src, pos + 2, True, depth + 1)
+                if ch == "$" and j + 1 < n and src[j + 1] == "(":
+                    j = _scan_dollar_paren(src, j, depth + 1)
+                    continue
+                if ch == "$" and j + 1 < n and src[j + 1] == "{":
+                    j = _scan_param_brace(src, j, depth + 1)
+                    continue
+                if ch == "`":
+                    j = _scan_backtick(src, j, False, depth + 1)
+                    continue
+                if ch == "(":
+                    pdepth += 1
+                    j += 1
+                    continue
+                if ch == ")":
+                    if pdepth == 0:
+                        if j + 1 < n and src[j + 1] == ")":
+                            return j + 2
+                        return _parse_region(src, pos + 2, True, depth + 1)
+                    pdepth -= 1
+                    j += 1
+                    continue
+                if ch == ";" and pdepth == 0:
+                    return _parse_region(src, pos + 2, True, depth + 1)
+                j += 1
+            return j
+        return _parse_region(src, pos + 2, True, depth + 1)
+
+    def _scan_dquote(src, pos, depth, dec_buf):
+        n = len(src)
+        i = pos + 1
+        while i < n:
+            ch = src[i]
+            if ch == "\\" and i + 1 < n:
+                nxt = src[i + 1]
+                if nxt == "\n":
+                    i += 2
+                    continue
+                if nxt in ("$", "`", '"', "\\"):
+                    if dec_buf is not None:
+                        dec_buf.append(nxt)
+                    i += 2
+                    continue
+                if dec_buf is not None:
+                    dec_buf.append("\\")
+                    dec_buf.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                return i + 1
+            if ch == "$" and i + 1 < n and src[i + 1] == "(":
+                end = _scan_dollar_paren(src, i, depth)
+                if dec_buf is not None:
+                    dec_buf.append(src[i:end])
+                i = end
+                continue
+            if ch == "$" and i + 1 < n and src[i + 1] == "{":
+                end = _scan_param_brace(src, i, depth)
+                if dec_buf is not None:
+                    dec_buf.append(src[i:end])
+                i = end
+                continue
+            if ch == "`":
+                end = _scan_backtick(src, i, True, depth)
+                if dec_buf is not None:
+                    dec_buf.append(src[i:end])
+                i = end
+                continue
+            if dec_buf is not None:
+                dec_buf.append(ch)
+            i += 1
+        return i
+
+    def _scan_unquoted_heredoc(body, depth):
+        n = len(body)
+        i = 0
+        while i < n:
+            ch = body[i]
+            if ch == "\\" and i + 1 < n:
+                if body[i + 1] in ("$", "`", "\\", "\n"):
+                    i += 2
+                    continue
+            if ch == "$" and i + 1 < n and body[i + 1] == "(":
+                i = _scan_dollar_paren(body, i, depth + 1)
+                continue
+            if ch == "$" and i + 1 < n and body[i + 1] == "{":
+                i = _scan_param_brace(body, i, depth + 1)
+                continue
+            if ch == "`":
+                i = _scan_backtick(body, i, False, depth + 1)
+                continue
+            i += 1
+
+    def _parse_region(src, pos, stop_at_rparen, depth):
+        n = len(src)
+        i = pos
+        cmd_words = []
+        at_cmd_pos = True
+        expect_redir_target = False
+        expect_heredoc_strip = None
+        pending_heredocs = []  # list of [delim, is_quoted, strip_tabs, is_sh]
+        cmd_hd_start = 0
+        case_stack = []
+        paren_depth = 0
+
+        def _end_simple():
+            nonlocal at_cmd_pos, cmd_hd_start
+            if cmd_hd_start < len(pending_heredocs):
+                sh_flag = _is_shell_cmd(cmd_words)
+                for h_idx in range(cmd_hd_start, len(pending_heredocs)):
+                    pending_heredocs[h_idx][3] = sh_flag
+                cmd_hd_start = len(pending_heredocs)
+            if cmd_words:
+                _flush_cmd(cmd_words, depth)
+                cmd_words.clear()
+            at_cmd_pos = True
+
+        def _consume_heredocs(cur_i):
+            nonlocal cmd_hd_start
+            for delim, is_quoted, strip_tabs, is_sh in pending_heredocs:
+                lines = []
+                while cur_i < n:
+                    nl = src.find("\n", cur_i)
+                    if nl < 0:
+                        ln = src[cur_i:]
+                        cur_i = n
+                    else:
+                        ln = src[cur_i:nl]
+                        cur_i = nl + 1
+                    cmp_ln = ln.lstrip("\t") if strip_tabs else ln
+                    if cmp_ln == delim:
+                        break
+                    lines.append(ln)
+                body = "\n".join(lines)
+                if is_sh:
+                    _parse_region(body, 0, False, depth + 1)
+                elif not is_quoted:
+                    _scan_unquoted_heredoc(body, depth)
+            pending_heredocs.clear()
+            cmd_hd_start = 0
+            return cur_i
+
+        while i < n:
+            if src[i] == "\\" and i + 1 < n and src[i + 1] == "\n":
+                i += 2
+                continue
+            ch = src[i]
+            if ch in (" ", "\t", "\r"):
+                i += 1
+                continue
+            if ch == "#":
+                while i < n and src[i] != "\n":
+                    i += 1
+                continue
+            if ch == "\n":
+                _end_simple()
+                expect_redir_target = False
+                expect_heredoc_strip = None
+                i += 1
+                if pending_heredocs:
+                    i = _consume_heredocs(i)
+                continue
+            if ch in (";", "&", "|"):
+                two = src[i:i + 2]
+                if two in (";;", ";&"):
+                    _end_simple()
+                    if case_stack:
+                        case_stack[-1] = "pat"
+                    i += 3 if src[i:i + 3] == ";;&" else 2
+                    continue
+                if case_stack and case_stack[-1] == "pat" and ch == "|":
+                    i += 1
+                    continue
+                _end_simple()
+                i += 2 if two in ("&&", "||", "|&") else 1
+                continue
+            if ch == "(":
+                if case_stack and case_stack[-1] == "pat":
+                    i += 1
+                    continue
+                if len(cmd_words) == 1:
+                    j = i + 1
+                    while j < n and src[j] in (" ", "\t"):
+                        j += 1
+                    if j < n and src[j] == ")":
+                        cmd_words.clear()
+                        at_cmd_pos = True
+                        i = j + 1
+                        continue
+                _end_simple()
+                paren_depth += 1
+                i += 1
+                continue
+            if ch == ")":
+                if case_stack and case_stack[-1] == "pat":
+                    case_stack[-1] = "body"
+                    at_cmd_pos = True
+                    i += 1
+                    continue
+                _end_simple()
+                if stop_at_rparen and paren_depth == 0:
+                    return i + 1
+                if paren_depth > 0:
+                    paren_depth -= 1
+                i += 1
+                continue
+            if ch in _REDIR_CHARS:
+                if src[i:i + 3] == "<<-":
+                    expect_heredoc_strip = True
+                    expect_redir_target = True
+                    i += 3
+                elif src[i:i + 2] == "<<":
+                    expect_heredoc_strip = False
+                    expect_redir_target = True
+                    i += 2
+                elif src[i:i + 2] in (">>", ">&", "<&", "<>", ">|"):
+                    expect_redir_target = True
+                    i += 2
+                else:
+                    expect_redir_target = True
+                    i += 1
+                continue
+            if ch.isdigit():
+                j = i
+                while j < n and src[j].isdigit():
+                    j += 1
+                if j < n and src[j] in _REDIR_CHARS:
+                    i = j
+                    continue
+            w_start = i
+            dec_buf = []
+            was_quoted = False
+            saw_unquoted_eq = False
+            lhs_has_subst = False
+            lhs_chars = []
+            while i < n:
+                if src[i] == "\\" and i + 1 < n and src[i + 1] == "\n":
+                    i += 2
+                    continue
+                c = src[i]
+                if c in (" ", "\t", "\r") or c in _OP_CHARS:
+                    break
+                if c == "\\":
+                    was_quoted = True
+                    if i + 1 < n:
+                        dec_buf.append(src[i + 1])
+                        i += 2
+                    else:
+                        i += 1
+                    continue
+                if c == "'":
+                    was_quoted = True
+                    i += 1
+                    s0 = i
+                    while i < n and src[i] != "'":
+                        i += 1
+                    dec_buf.append(src[s0:i])
+                    if i < n:
+                        i += 1
+                    continue
+                if c == '"':
+                    was_quoted = True
+                    i = _scan_dquote(src, i, depth, dec_buf)
+                    continue
+                if c == "$" and i + 1 < n and src[i + 1] == "(":
+                    if not saw_unquoted_eq:
+                        lhs_has_subst = True
+                    end = _scan_dollar_paren(src, i, depth)
+                    dec_buf.append(src[i:end])
+                    i = end
+                    continue
+                if c == "$" and i + 1 < n and src[i + 1] == "{":
+                    if not saw_unquoted_eq:
+                        lhs_has_subst = True
+                    end = _scan_param_brace(src, i, depth)
+                    dec_buf.append(src[i:end])
+                    i = end
+                    continue
+                if c == "`":
+                    if not saw_unquoted_eq:
+                        lhs_has_subst = True
+                    end = _scan_backtick(src, i, False, depth)
+                    dec_buf.append(src[i:end])
+                    i = end
+                    continue
+                if c == "=" and (not was_quoted) and (not saw_unquoted_eq) and (not lhs_has_subst):
+                    saw_unquoted_eq = True
+                elif (not saw_unquoted_eq) and (not was_quoted):
+                    lhs_chars.append(c)
+                dec_buf.append(c)
+                i += 1
+            raw_w = src[w_start:i]
+            dec_w = "".join(dec_buf)
+            is_assign = bool(saw_unquoted_eq and (not lhs_has_subst) and _ASSIGN_RE.match("".join(lhs_chars) + "="))
+            if expect_redir_target:
+                expect_redir_target = False
+                if expect_heredoc_strip is not None:
+                    pending_heredocs.append([dec_w, was_quoted, expect_heredoc_strip, False])
+                    expect_heredoc_strip = None
+                continue
+            if case_stack:
+                st = case_stack[-1]
+                if st == "word":
+                    case_stack[-1] = "in"
+                    continue
+                if st == "in":
+                    if (not was_quoted) and dec_w == "in":
+                        case_stack[-1] = "pat"
+                    continue
+                if st == "pat":
+                    if (not was_quoted) and dec_w == "esac":
+                        case_stack.pop()
+                        at_cmd_pos = True
+                    continue
+            if at_cmd_pos and not was_quoted:
+                if dec_w == "case":
+                    case_stack.append("word")
+                    at_cmd_pos = False
+                    continue
+                if dec_w == "esac" and case_stack:
+                    case_stack.pop()
+                    at_cmd_pos = True
+                    continue
+                if dec_w in ("for", "select"):
+                    at_cmd_pos = False
+                    continue
+                if dec_w in _KEEP_CMD_POS_KW:
+                    at_cmd_pos = True
+                    continue
+                if dec_w == "function":
+                    continue
+            if not cmd_words and not at_cmd_pos:
+                continue
+            cmd_words.append((raw_w, dec_w, was_quoted, is_assign))
+            if not is_assign:
+                at_cmd_pos = False
+
+        _end_simple()
+        return i
+
+    _parse_region(code, 0, False, 0)
+    return issues
+
+
 blocks = re.findall(r"<<'DEVEOF'\n(.*?)\nDEVEOF", prod_txt, flags=re.S)
 assert len(blocks) >= 5, f"Expected >=5 DEVEOF blocks, got {len(blocks)}"
 for idx, blk in enumerate(blocks):
+    violations = check_device_shell_hygiene(blk, block_hidumper=True)
+    assert not violations, f"DEVEOF #{idx} hygiene violation(s): {violations}"
     blk_code = "\n".join(ln for ln in blk.splitlines() if not ln.lstrip().startswith("#"))
-    assert not re.search(r"\bawk\b", blk_code), f"DEVEOF #{idx} uses forbidden awk"
-    assert not re.search(r"\btr\b", blk_code), f"DEVEOF #{idx} uses forbidden tr"
-    assert not re.search(r"grep[^\n]*\\\|", blk_code), f"DEVEOF #{idx} uses forbidden grep \\|"
-    assert not re.search(r"\bhidumper\b", blk_code), f"DEVEOF #{idx} uses forbidden hidumper"
     assert "${spec%%|*}" not in blk_code, f"DEVEOF #{idx} uses forbidden parameter split"
-print(f"  [STATIC_HYGIENE_CHECK] PASS ({len(blocks)} DEVEOF blocks: 0 rm-rf, 0 tr/awk/grep-pipe/hidumper/double-zero)")
+print(
+    f"  [STATIC_HYGIENE_CHECK] PASS ({len(blocks)} DEVEOF blocks: "
+    f"0 rm-rf, 0 of 56 dangling toybox symlinks [55 bare + external ulimit], "
+    f"0 awk/tr/unzip/grep-pipe/hidumper/double-zero)"
+)
 PYEOF
   if [ "$sig_rc" -ne 0 ]; then
     cleanup_dry_tmp
@@ -1021,7 +1782,7 @@ fi
 # 6. 真机模式执行（--status / --apply / --unmount）
 # ---------------------------------------------------------------------------
 if [ -z "$LOG_DIR" ]; then
-  LOG_DIR="$PROJECT_ROOT/.uniohos-logs/hb_$(date '+%Y%m%d_%H%M%S')"
+  LOG_DIR="$PROJECT_ROOT/.paeonia-logs/hb_$(date '+%Y%m%d_%H%M%S')"
 fi
 mkdir -p "$LOG_DIR/acm_meta"
 

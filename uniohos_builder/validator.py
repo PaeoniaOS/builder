@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: Apache-2.0
-"""Schema and safety-redline validator for UniOHOS device.yaml recipes."""
+"""Schema and safety-redline validator for PaeoniaOS device.yaml recipes."""
 
 from __future__ import annotations
 

@@ -3,9 +3,9 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "uniohos-builder"
+name = "paeonia-builder"
 version = "0.1.0"
-description = "UniOHOS OpenHarmony Base (Approach A) & Local BYOF Synthesis CLI (Approach B)"
+description = "PaeoniaOS OpenHarmony Base (Approach A) & Local BYOF Synthesis CLI (Approach B)"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.9"
@@ -14,6 +14,7 @@ authors = [
 ]
 
 [project.scripts]
+paeonia-builder = "uniohos_builder.cli:main"
 uniohos-builder = "uniohos_builder.cli:main"
 
 [tool.setuptools]

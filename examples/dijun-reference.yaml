@@ -1,7 +1,7 @@
-# Test fixture for uniohos-builder CLI; canonical device manifest lives in
-# https://github.com/UniOHOS/devices/blob/main/devices/xiaomi/dijun/device.yaml
+# Test fixture for paeonia-builder CLI; canonical device manifest lives in
+# https://github.com/PaeoniaOS/devices/blob/main/devices/xiaomi/dijun/device.yaml
 # SPDX-License-Identifier: Apache-2.0
-# UniOHOS Declarative Device Porting Recipe — Xiaomi 15S Pro (dijun / XRING O1)
+# PaeoniaOS Declarative Device Porting Recipe — Xiaomi 15S Pro (dijun / XRING O1)
 schema_version: "1.0"
 
 device:
@@ -15,9 +15,9 @@ device:
 soc:
   family: "xiaomi-xring-o1"
   cpu_clusters: "2x Cortex-X925 + 4x Cortex-A725 + 2x Cortex-A725 + 2x Cortex-A520"
-  bsp_repo: "UniOHOS-Devices/xiaomi-xring-o1-bsp"
+  bsp_repo: "PaeoniaOS-Devices/xiaomi-xring-o1-bsp"
   bsp_profile: "xiaomi/dijun"
-  kernel_repo: "UniOHOS-Devices/xiaomi-xring-o1-kernel"
+  kernel_repo: "PaeoniaOS-Devices/xiaomi-xring-o1-kernel"
 
 compatibility:
   core_min_version: "0.1.0"
@@ -30,7 +30,7 @@ bootloader:
   target_slot: "b"
 
 kernel:
-  version: "6.18.32"
+  version: "6.18.67-4k"
   branch: "main"
   tag: "v0.1.0"
   dtbo_target: "6.18.21-os4.0.5.0/dtbo/entry05_id090f0000_rev0.dts"
@@ -46,7 +46,7 @@ display:
   max_refresh_hz: 120
   ltpo: true
   dpi: 640
-  dp_alt_mode: "4K60"
+  dp_alt_mode: "4K60 (partial on 6.18.67-4k; fix merged pending retest)"
 
 gpu:
   hardware: "Arm Immortalis-G925 MC16"
@@ -66,7 +66,7 @@ sidecar:
 selinux:
   target_mode: "enforcing"
   enforcement_model: "day-0"
-  two_stage_boot_done: false
+  two_stage_boot_done: true
   zero_neverallow: true
 
 power:

@@ -926,6 +926,205 @@ class TestMod10cFsP13(unittest.TestCase):
         self.assertEqual(rep["ko_scattering_audit"]["scattered_ko_outside_vendor_dlkm_count"], 0)
         self.assertFalse(rep["init_and_daemon_audit"]["zero_forbidden_bg_daemons_pass"])
 
+    def test_gate1b_hdi_passthrough_and_gate2b_elf_rodata_abc_guard(self) -> None:
+        """Task 1 regression: Gate 1B (LoadHdiImpl) + Gate 2B (ELF .rodata/.abc) + 3-group allowlist."""
+        import zipfile
+
+        def build_elf64_with_rodata(rodata: bytes) -> bytes:
+            # Minimal ELF64 with .shstrtab and .rodata section headers
+            shstrtab = b"\x00.shstrtab\x00.rodata\x00"
+            ro_off = 0x100
+            shstr_off = ro_off + ((len(rodata) + 15) & ~15)
+            sh_off = shstr_off + ((len(shstrtab) + 15) & ~15)
+            ehdr = (
+                b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8
+                + struct.pack("<HHIQQQIHHHHHH", 3, 183, 1, 0, 0, sh_off, 0, 64, 0, 0, 64, 3, 1)
+            )
+            sh0 = b"\x00" * 64
+            sh1 = struct.pack("<IIQQQQIIQQ", 1, 3, 0, 0, shstr_off, len(shstrtab), 0, 0, 1, 0)
+            sh2 = struct.pack("<IIQQQQIIQQ", 11, 1, 2, 0, ro_off, len(rodata), 0, 0, 8, 0)
+            blob = bytearray(ehdr)
+            blob.extend(b"\x00" * (ro_off - len(blob)))
+            blob.extend(rodata)
+            blob.extend(b"\x00" * (shstr_off - len(blob)))
+            blob.extend(shstrtab)
+            blob.extend(b"\x00" * (sh_off - len(blob)))
+            blob.extend(sh0 + sh1 + sh2)
+            return bytes(blob)
+
+        # Verify SHN_XINDEX (e_shstrndx=0xFFFF) safely falls back to full ELF bytes
+        xindex_ehdr = (
+            b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8
+            + struct.pack("<HHIQQQIHHHHHH", 3, 183, 1, 0, 0, 0x40, 0, 64, 0, 0, 64, 2, 0xFFFF)
+            + b"/chip_prod/etc/customized_rf_config.json\x00"
+        )
+        self.assertEqual(m10c.extract_elf_rodata_slices(xindex_ehdr), [xindex_ehdr])
+
+        sys_d = self.tmp_root / "g2b_sys"
+        ven_d = self.tmp_root / "g2b_ven"
+        cpb_d = self.tmp_root / "g2b_cpb"
+        sp_d = self.tmp_root / "g2b_sp"
+
+        # 1) Active system ELF calling LoadHdiImpl("hiai_hcl_service") version 2.0 (Gate 1B)
+        write_file(
+            sys_d / "system/lib64/libhiai_nn_proxy_2.0.z.so",
+            build_elf64_with_rodata(b"LoadHdiImpl\x00hiai_hcl_service\x00V2_0\x00"),
+        )
+        # Candidate passthrough service under custom extra path (not covered by vendor prefix) + real path
+        write_file(
+            ven_d / "lib64/passthrough/libhiai_hcl_service_2.0.z.so",
+            build_synthetic_elf64([], soname="libhiai_hcl_service_2.0.z.so"),
+        )
+        write_file(
+            ven_d / "lib64/passthrough/libcustom_hdi_service_2.0.z.so",
+            build_synthetic_elf64([], soname="libcustom_hdi_service_2.0.z.so"),
+        )
+        write_file(
+            sys_d / "system/lib64/libcustom_proxy_2.0.z.so",
+            build_elf64_with_rodata(b"LoadHdiImpl\x00custom_hdi_service\x00"),
+        )
+
+        # 2) Active ELFs referencing NFC sn110, customized_rf_config.json, DisplayEngine, lushan, HiAI xml
+        write_file(
+            sys_d / "system/lib64/libnfc_nci_t001.z.so",
+            build_elf64_with_rodata(b"/chip_prod/etc/libnfc-nxp-sn110.conf\x00libnfc-nci-sn110.conf\x00"),
+        )
+        write_file(
+            sys_d / "system/lib64/libnfc_ext_common.z.so",
+            build_elf64_with_rodata(b"/chip_prod/etc/customized_rf_config.json\x00"),
+        )
+        write_file(
+            ven_d / "lib64/hw/libdisplayengine_module.so",
+            build_elf64_with_rodata(
+                b"/chip_prod/etc/display/effect\x00algorithm/hdr_engine.xml\x00aod_brightness_config\x00",
+            ),
+        )
+        write_file(
+            ven_d / "bin/light_sensor",
+            build_elf64_with_rodata(b"/chip_prod/etc/sensors/lushan\x00_unfold.xml\x00"),
+            mode=0o755,
+        )
+        write_file(
+            sys_d / "system/lib64/libxpowerservice.z.so",
+            build_elf64_with_rodata(b"/vendor/etc/hiai/default/ai_config.xml\x00"),
+        )
+        # Active ELF referencing a dead .om model MUST NOT block G2_KIRIN_DAVINCI_OM!
+        write_file(
+            ven_d / "lib64/libcam_active.so",
+            build_elf64_with_rodata(b"/vendor/etc/camera/kirin_dead.om\x00"),
+        )
+        # /system/bin/init mentioning /vendor/etc/init MUST NOT rescue dead phase1_accept.cfg!
+        write_file(
+            sys_d / "system/bin/init",
+            build_elf64_with_rodata(b"/vendor/etc/init\x00/vendor/etc/param\x00"),
+            mode=0o755,
+        )
+        # vendor/etc/hiai/default/ai_igs_config.xml relative path without leading slash
+        write_file(
+            ven_d / "lib64/libigs_subscribe_service.so",
+            build_elf64_with_rodata(b"vendor/etc/hiai/default/ai_igs_config.xml\x00"),
+        )
+        # Isolated /container_vendor/ ELF referencing a custom config MUST NOT pollute host Gate 2B!
+        write_file(
+            ven_d / "container_vendor/vendor/lib64/libdead_anco.so",
+            build_elf64_with_rodata(b"/chip_prod/etc/rsmc/dead_anco_only.json\x00"),
+        )
+
+        # 3) Active HAP containing modules.abc referencing a custom json config (Gate 2B .abc scan)
+        hap_p = sp_d / "app/TestApp/TestApp.hap"
+        hap_p.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(hap_p, "w") as zf:
+            zf.writestr("ets/modules.abc", b"PANDA\x00/chip_prod/etc/rsmc/abc_referenced.json\x00")
+
+        # Candidates
+        write_file(cpb_d / "etc/libnfc-nci-sn110.conf", "NFA_STORAGE=1\n")
+        write_file(cpb_d / "etc/libnfc-nxp-sn110.conf", "NXP_NFC_CHIP=1\n")
+        write_file(cpb_d / "etc/customized_rf_config.json", "{}\n")
+        write_file(ven_d / "bin/dijun_hotspot_nat.sh", "#!/system/bin/sh\nexit 0\n", mode=0o755)
+        write_file(cpb_d / "etc/display/effect/algorithm/hdr_engine.xml", "<hdr/>\n")
+        write_file(cpb_d / "etc/display/effect/displayengine/aod_brightness_config.xml", "<aod/>\n")
+        write_file(cpb_d / "etc/sensors/lushan/fc_params_unfold.xml", "<lushan/>\n")
+        write_file(cpb_d / "etc/rsmc/abc_referenced.json", "{}\n")
+        write_file(cpb_d / "etc/rsmc/dead_anco_only.json", "{}\n")
+        write_file(ven_d / "etc/hiai/default/ai_config.xml", "<ai/>\n")
+        write_file(ven_d / "etc/hiai/default/ai_igs_config.xml", "<igs/>\n")
+        write_file(ven_d / "etc/init/init.dijun.phase1_accept.cfg", json.dumps({"jobs": [], "services": []}))
+        write_file(ven_d / "etc/camera/kirin_dead.om", b"OM_DEAD_MODEL" * 8)
+        # Unreferenced CMM bin still safely pruned
+        write_file(cpb_d / "etc/hw_odm/CMM-AL00/ncfg/GCF_00101/GCF_00101.bin", b"\x01\x02\x03\x04")
+
+        rep, man = m10c.audit_images_or_staged(
+            images=None,
+            staged_roots={
+                "system_b": sys_d,
+                "vendor_b": ven_d,
+                "chip_prod_b": cpb_d,
+                "sys_prod_b": sp_d,
+            },
+            super_img=None,
+            dump_erofs=None,
+            fsck_erofs=None,
+            erofs_export=None,
+            scratch_dir=self.tmp_root / "sc_g2b",
+            extra_candidates={
+                ("vendor_b", "/lib64/passthrough/libcustom_hdi_service_2.0.z.so"),
+                ("chip_prod_b", "/etc/customized_rf_config.json"),
+            },
+            dlopen_allowlist=set(),
+        )
+        pruned_keys = {(x["partition"], x["path"]) for x in man["prune_safe"]}
+        blocked_map = {(x["partition"], x["path"]): x for x in rep["three_gate_prune"]["blocked"]}
+
+        # Must be BLOCKED (Gate 1B / Gate 2B / allowlist)
+        for must_block in [
+            ("vendor_b", "/lib64/passthrough/libhiai_hcl_service_2.0.z.so"),
+            ("vendor_b", "/lib64/passthrough/libcustom_hdi_service_2.0.z.so"),
+            ("chip_prod_b", "/etc/libnfc-nci-sn110.conf"),
+            ("chip_prod_b", "/etc/libnfc-nxp-sn110.conf"),
+            ("vendor_b", "/bin/dijun_hotspot_nat.sh"),
+            ("chip_prod_b", "/etc/display/effect/algorithm/hdr_engine.xml"),
+            ("chip_prod_b", "/etc/display/effect/displayengine/aod_brightness_config.xml"),
+            ("chip_prod_b", "/etc/sensors/lushan/fc_params_unfold.xml"),
+            ("chip_prod_b", "/etc/rsmc/abc_referenced.json"),
+            ("vendor_b", "/etc/hiai/default/ai_config.xml"),
+        ]:
+            self.assertNotIn(must_block, pruned_keys, f"Mis-pruned active asset: {must_block}")
+            self.assertIn(must_block, blocked_map, f"Missing from blocked list: {must_block}")
+
+        # Verify exact Gate 1B and Gate 2B decisions/reasons
+        self.assertEqual(
+            blocked_map[("vendor_b", "/lib64/passthrough/libcustom_hdi_service_2.0.z.so")]["decision"],
+            "BLOCKED_HDI_REF",
+        )
+        self.assertTrue(
+            any("GATE1B_BLOCKED_HDI_PASSTHROUGH" in r for r in blocked_map[("vendor_b", "/lib64/passthrough/libhiai_hcl_service_2.0.z.so")]["block_reasons"])
+        )
+        for elf_ref_key in [
+            ("chip_prod_b", "/etc/libnfc-nci-sn110.conf"),
+            ("chip_prod_b", "/etc/libnfc-nxp-sn110.conf"),
+            ("chip_prod_b", "/etc/customized_rf_config.json"),
+            ("chip_prod_b", "/etc/display/effect/algorithm/hdr_engine.xml"),
+            ("chip_prod_b", "/etc/display/effect/displayengine/aod_brightness_config.xml"),
+            ("chip_prod_b", "/etc/sensors/lushan/fc_params_unfold.xml"),
+            ("chip_prod_b", "/etc/rsmc/abc_referenced.json"),
+            ("vendor_b", "/etc/hiai/default/ai_config.xml"),
+            ("vendor_b", "/etc/hiai/default/ai_igs_config.xml"),
+        ]:
+            self.assertEqual(blocked_map[elf_ref_key]["decision"], "BLOCKED_ELF_REF", f"Expected BLOCKED_ELF_REF on {elf_ref_key}")
+
+        # Must STILL be PRUNE_SAFE: Kirin .om model, container_vendor-only ref, unreferenced CMM bin, dead phase1_accept.cfg
+        self.assertIn(("vendor_b", "/etc/camera/kirin_dead.om"), pruned_keys)
+        self.assertIn(("chip_prod_b", "/etc/rsmc/dead_anco_only.json"), pruned_keys)
+        self.assertIn(("chip_prod_b", "/etc/hw_odm/CMM-AL00/ncfg/GCF_00101/GCF_00101.bin"), pruned_keys)
+        self.assertIn(("vendor_b", "/etc/init/init.dijun.phase1_accept.cfg"), pruned_keys)
+
+        # customized_rf_config.json and dijun_hotspot_nat.sh are explicitly protected
+        self.assertIn("customized_rf_config.json", m10c.PROTECTED_BASENAMES)
+        self.assertIn("dijun_hotspot_nat.sh", m10c.PROTECTED_BASENAMES)
+        # dijun_smart_aod_daemon is allowed in daily mode (not in FORBIDDEN_BG_DAEMONS)
+        self.assertNotIn("dijun_smart_aod_daemon", m10c.FORBIDDEN_BG_DAEMONS)
+        self.assertIn("dijun_store_helper", m10c.FORBIDDEN_BG_DAEMONS)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,4 +1,4 @@
-name: UniOHOS/builder CLI Tests & Hygiene Gate
+name: PaeoniaOS/builder CLI Tests & Hygiene Gate
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   hygiene:
-    uses: UniOHOS/.github/.github/workflows/reusable-hygiene-gate.yml@main
+    uses: PaeoniaOS/.github/.github/workflows/reusable-hygiene-gate.yml@main
 
   test:
     runs-on: ubuntu-latest
@@ -24,6 +24,23 @@ jobs:
           python-version: "3.12"
       - name: Run Local Hygiene Check
         run: python3 scripts/check_hygiene.py
+      - name: Verify pyproject.toml script entrypoints
+        run: |
+          python3 - <<'PY'
+          import contextlib, importlib, io, json, tomllib
+          with open("pyproject.toml", "rb") as fh:
+              scripts = tomllib.load(fh)["project"]["scripts"]
+          for cli_name in ("paeonia-builder", "uniohos-builder"):
+              target = scripts[cli_name]
+              assert target == "uniohos_builder.cli:main", (cli_name, target)
+              mod_name, attr_name = target.split(":", 1)
+              fn = getattr(importlib.import_module(mod_name), attr_name)
+              buf = io.StringIO()
+              with contextlib.redirect_stdout(buf):
+                  assert fn(["open-base-info", "--json"]) == 0
+              assert json.loads(buf.getvalue())["proprietary_blobs_bytes"] == 0
+          print("BUILDER_ENTRYPOINTS_OK=paeonia-builder,uniohos-builder")
+          PY
       - name: Run Builder Unit Tests & CLI Verification
         run: |
           python3 -m unittest discover -s tests -v

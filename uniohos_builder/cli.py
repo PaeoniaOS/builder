@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: Apache-2.0
-"""CLI entry point for uniohos-builder (validate-device, open-base-info, byof-plan)."""
+"""CLI entry point for paeonia-builder (compat alias: uniohos-builder)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def build_track_a_spec(arch: str = "arm64") -> dict[str, Any]:
         "supported_stages": ["Stage 1 (Minimal Boot)", stage2],
         "components": [
             "OpenHarmony Musl libc, init, samgr, hilog, hdf_devmgr, hdc",
-            "UniOHOS/core early-bringup + generic DRM/KMS composer_vdi & buffer_vdi",
+            "PaeoniaOS/core early-bringup + generic DRM/KMS composer_vdi & buffer_vdi",
             mesa_comp,
             "Critical modem/calibration partition ro,norecovery protection",
         ],
@@ -83,7 +83,7 @@ def build_byof_plan(recipe: dict[str, Any], dry_run: bool = True) -> dict[str, A
             {
                 "step": 3,
                 "name": "compile_core_and_bsp",
-                "action": f"Build UniOHOS/core + {soc['bsp_repo']}{overlay_desc} ({gpu['primary_engine']} + fallback {gpu['fallback_mesa_driver']})",
+                "action": f"Build PaeoniaOS/core + {soc['bsp_repo']}{overlay_desc} ({gpu['primary_engine']} + fallback {gpu['fallback_mesa_driver']})",
                 "sidecar_services": recipe["sidecar"]["services"],
             },
             {
@@ -160,8 +160,8 @@ def cmd_byof_plan(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        prog="uniohos-builder",
-        description="UniOHOS System Build & Local BYOF Synthesis CLI",
+        prog="paeonia-builder",
+        description="PaeoniaOS System Build & Local BYOF Synthesis CLI",
     )
     sub = ap.add_subparsers(dest="subcommand", required=True)
 

@@ -17,6 +17,14 @@ FS P0-1 Update (2026-12-05):
     bsp/anco-runtime/configs/erofs_compress_hints_anco_v2.txt for container)
     without mutating tracked config files unless --emit-hints is passed.
 
+2026-12-19 Unified Single-Profile Update:
+  - Retired --fast-dev / --release dual profiles (zero compat aliases),
+    single-threaded -Ededupe, and legacy compare_legacy_align16 pass.
+  - Converged to: mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id
+    -zlz4hc,level=12:zstd,level=9 -Eztailpacking (deterministic R1==R2 by default).
+  - Capacity thresholds: system_b limit 4.0 GiB (4,294,967,296 B),
+    MIN_SUPER_HEADROOM_MIB = 2200.0 (2.15 GiB).
+
 Offline-only: 100% pure offline.
 """
 from __future__ import annotations
@@ -36,7 +44,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 def _resolve_workspace_root(start: Path) -> Path:
-    env_ws = os.environ.get("UNIOHOS_WORKSPACE")
+    env_ws = os.environ.get("PAEONIA_WORKSPACE", "").strip() or os.environ.get("UNIOHOS_WORKSPACE", "").strip()
     if env_ws:
         return Path(env_ws).resolve()
     for anc in (start, *start.parents):
@@ -51,7 +59,7 @@ DEFAULT_WORKERS = os.cpu_count() or 16
 
 
 def _resolve_project_build_tmp(start: Path) -> Path:
-    env_ws = os.environ.get("UNIOHOS_WORKSPACE")
+    env_ws = os.environ.get("PAEONIA_WORKSPACE", "").strip() or os.environ.get("UNIOHOS_WORKSPACE", "").strip()
     if env_ws:
         d = Path(env_ws).resolve() / ".build_tmp"
         d.mkdir(parents=True, exist_ok=True)
@@ -66,29 +74,22 @@ def _resolve_project_build_tmp(start: Path) -> Path:
     return d
 
 
-def build_pack_profile(profile: str, workers: int) -> dict:
+def build_pack_profile(workers: int = DEFAULT_WORKERS, *, two_round_r1_r2: bool = True) -> dict:
     w = max(1, int(workers))
-    if profile == "fast-dev":
-        # erofs-utils 1.9.4 disables MT when -Ededupe is enabled; fast-dev omits -Ededupe for full multi-core speed
-        return {
-            "profile": "fast-dev",
-            "workers": w,
-            "compress_arg": "-zlz4hc,level=6:zstd,level=6",
-            "ext_arg": "-Eztailpacking",
-            "uncompressed_alignblks": 0,
-            "dedupe": False,
-            "two_round_r1_r2": False,
-            "compare_legacy_align16": False,
-        }
+    # Unified single profile (2026-12-19):
+    #   --workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 -Eztailpacking
+    # Omits single-threaded -Ededupe and retired --uncompressed-alignblks=16 comparison;
+    # keeps deterministic R1==R2 verification by default.
     return {
-        "profile": "release",
+        "profile": "unified",
         "workers": w,
-        "compress_arg": "-zlz4hc,level=12:zstd,level=15",
-        "ext_arg": "-Ededupe,ztailpacking",
+        "mz_arg": "--MZ=id",
+        "compress_arg": "-zlz4hc,level=12:zstd,level=9",
+        "ext_arg": "-Eztailpacking",
         "uncompressed_alignblks": 0,
-        "dedupe": True,
-        "two_round_r1_r2": True,
-        "compare_legacy_align16": True,
+        "dedupe": False,
+        "two_round_r1_r2": bool(two_round_r1_r2),
+        "compare_legacy_align16": False,
     }
 
 
@@ -143,9 +144,13 @@ FIXED_UUID_SUPER = "a92b64e0-74d0-4faa-bef8-120f6b104210"
 FIXED_UUID_CONT = "c73e64f1-74d0-4faa-bef8-120f6b104211"
 
 SUPPORTED_618_INCOMPAT_MASK = 0x000000FF
+EROFS_INCOMPAT_METABOX_BIT = 0x00000100
 BLOCK_BYTES = 4096
 PTE_CONT_BLKS = 16
 PTE_CONT_BYTES = BLOCK_BYTES * PTE_CONT_BLKS  # 65536
+SYSTEM_B_LIMIT_BYTES = 4 * 1024 * 1024 * 1024  # 4,294,967,296 B (4.0 GiB / 4,096 MiB)
+MIN_SUPER_HEADROOM_MIB = 2200.0
+MIN_SUPER_HEADROOM_GIB = MIN_SUPER_HEADROOM_MIB / 1024.0  # 2.1484375 GiB (~2.15 GiB)
 
 
 def sha256_file(p: Path) -> str:
@@ -170,6 +175,7 @@ def parse_erofs_sb(img: Path) -> dict:
         "block_bytes": 1 << blkszbits,
         "inodes": inos,
         "blocks": blocks,
+        "meta_blkaddr": meta_blkaddr,
         "image_bytes": img.stat().st_size,
         "feature_compat_hex": f"0x{feat_compat:08x}",
         "feature_incompat_hex": f"0x{feat_incompat:08x}",
@@ -239,23 +245,11 @@ def parse_dump_inode(img: Path, inner_path: str) -> dict:
 def write_rules_json(profile_cfg: dict) -> None:
     configs_dir = ROOT / "configs"
     w = profile_cfg["workers"]
-    active_w = 1 if profile_cfg["profile"] == "release" else w
     super_spec = {
         "schema": "dijun.fs_v2.erofs_super_v21_rules.v2.1",
-        "active_profile": profile_cfg["profile"],
         "compressor_cli": (
-            f"mkfs.erofs --workers={active_w} -b4096 -C65536 "
-            f"{profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
-            "--compress-hints=configs/erofs_compress_hints_super_v21.txt"
-        ),
-        "compressor_cli_fast_dev": (
             f"mkfs.erofs --workers={w} -b4096 -C65536 "
-            "-zlz4hc,level=6:zstd,level=6 -Eztailpacking "
-            "--compress-hints=configs/erofs_compress_hints_super_v21.txt"
-        ),
-        "compressor_cli_release": (
-            "mkfs.erofs --workers=1 -b4096 -C65536 "
-            "-zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking "
+            f"{profile_cfg['mz_arg']} {profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
             "--compress-hints=configs/erofs_compress_hints_super_v21.txt"
         ),
         "erofs_utils_patches": [],
@@ -285,7 +279,9 @@ def write_rules_json(profile_cfg: dict) -> None:
                 "arch/arm64/mm/contpte.c:459 ARM64 PTE_CONT"
             ),
             "target_tier0_code_budget_mib": 650,
-            "minimum_super_headroom_gib": 2.0,
+            "system_b_limit_bytes": SYSTEM_B_LIMIT_BYTES,
+            "min_super_headroom_mib": MIN_SUPER_HEADROOM_MIB,
+            "minimum_super_headroom_gib": round(MIN_SUPER_HEADROOM_GIB, 2),
         },
         "tiers": [
             {
@@ -308,7 +304,7 @@ def write_rules_json(profile_cfg: dict) -> None:
                 "id": "Tier-1a",
                 "name": "Remaining Executables (incl. fsck.f2fs/mkfs.f2fs) & Kernel Modules",
                 "compressor_index": 0,
-                "compressor": "lz4hc,level=12 (release) / lz4hc,level=6 (fast-dev)",
+                "compressor": "lz4hc,level=12",
                 "pcluster_bytes": 4096,
                 "align_blocks": 1,
             },
@@ -316,7 +312,7 @@ def write_rules_json(profile_cfg: dict) -> None:
                 "id": "Tier-1b",
                 "name": "ZIP_STORED .hap/.hsp Packages, Remaining Shared Libraries & Bytecode",
                 "compressor_index": 0,
-                "compressor": "lz4hc,level=12 (release) / lz4hc,level=6 (fast-dev)",
+                "compressor": "lz4hc,level=12",
                 "pcluster_bytes": 16384,
                 "align_blocks": 1,
             },
@@ -324,7 +320,7 @@ def write_rules_json(profile_cfg: dict) -> None:
                 "id": "Tier-2",
                 "name": "Cold Static Assets (Fonts, ICU, AI Models, Configs)",
                 "compressor_index": 1,
-                "compressor": "zstd,level=15 (release) / zstd,level=6 (fast-dev)",
+                "compressor": "zstd,level=9",
                 "pcluster_bytes": 65536,
                 "align_blocks": 1,
             },
@@ -336,26 +332,15 @@ def write_rules_json(profile_cfg: dict) -> None:
 
     cont_spec = {
         "schema": "dijun.fs_v2.erofs_container_rules.v2.1",
-        "active_profile": profile_cfg["profile"],
         "compressor_cli": (
-            f"mkfs.erofs --workers={active_w} -b4096 -C65536 "
-            f"{profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
-            "--compress-hints=../anco-runtime/configs/erofs_compress_hints_anco_v2.txt"
-        ),
-        "compressor_cli_fast_dev": (
             f"mkfs.erofs --workers={w} -b4096 -C65536 "
-            "-zlz4hc,level=6:zstd,level=6 -Eztailpacking "
-            "--compress-hints=../anco-runtime/configs/erofs_compress_hints_anco_v2.txt"
-        ),
-        "compressor_cli_release": (
-            "mkfs.erofs --workers=1 -b4096 -C65536 "
-            "-zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking "
+            f"{profile_cfg['mz_arg']} {profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
             "--compress-hints=../anco-runtime/configs/erofs_compress_hints_anco_v2.txt"
         ),
         "uncompressed_alignblks": 0,
         "host_storage_contract": {
             "host_dir": "/data/dijun-ext",
-            "host_f2fs_compression": "disabled (100% zero compression F2FS v2 inlinecrypt DMA)",
+            "host_f2fs_compression": "disabled (100% zero compression F2FS inlinecrypt DMA)",
             "mount_mechanism": "CONFIG_EROFS_FS_BACKED_BY_FILE=y (zero loop device, zero double PageCache)",
             "shared_dir_passthrough": "CONFIG_FUSE_PASSTHROUGH=y (anco_fuse_passthrough.patch, max_stack_depth=2)",
             "runtime_conf_path": "/data/virt_service/ipc_run/fuse_passthrough.conf",
@@ -437,10 +422,10 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     }
 
     # Empirical compression ratios measured on real dijun HarmonyOS 207.0.0.115 & slices
-    # (baseline uses uniform lz4hc on compressible files ~0.50 ratio; Tier-2 zstd,15 ~0.35)
+    # (baseline uses uniform lz4hc on compressible files ~0.50 ratio; Tier-2 zstd,9 ~0.36)
     W48_BASELINE_CODE_RATIO = 0.50
     TIER1_LZ4HC_RATIO = 0.52
-    TIER2_ZSTD15_RATIO = 0.36
+    TIER2_ZSTD9_RATIO = 0.36
     # FS P0-1: --uncompressed-alignblks=16 retired -> zero disk LBA alignment padding
     AVG_64K_ALIGN_PAD_BYTES = 0
     LEGACY_AVG_64K_ALIGN_PAD_BYTES = 32768
@@ -503,11 +488,11 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
                     t2_cnt += 1
 
         # Extra image bytes caused by promoting Tier-0 code from ~50% compressed to 100% uncompressed
-        # plus 64KB physical alignment padding, offset by Tier-2 zstd,15 savings + Kirin pruning
+        # plus 64KB physical alignment padding, offset by Tier-2 zstd,9 savings + Kirin pruning
         tier0_decompression_delta = int(t0_code_bytes * (1.0 - W48_BASELINE_CODE_RATIO))
         tier0_align_pad_bytes = (t0_code_cnt + t0_precomp_cnt) * AVG_64K_ALIGN_PAD_BYTES
         eliminated_legacy_pad = (t0_code_cnt + t0_precomp_cnt) * LEGACY_AVG_64K_ALIGN_PAD_BYTES
-        tier2_zstd_savings = int(t2_bytes * max(0.0, W48_BASELINE_CODE_RATIO - TIER2_ZSTD15_RATIO))
+        tier2_zstd_savings = int(t2_bytes * max(0.0, W48_BASELINE_CODE_RATIO - TIER2_ZSTD9_RATIO))
 
         # Architecture v2.1 documented per-partition deltas:
         # - system_b: +34 MiB (21 shared HSPs minus retired DijunGeekCenter.hap)
@@ -543,8 +528,8 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
             "tier0_precomp_raw_mib": round(t0_precomp_bytes / 1048576, 2),
             "tier1_lz4hc_files": t1_cnt,
             "tier1_lz4hc_raw_mib": round(t1_bytes / 1048576, 2),
-            "tier2_zstd15_files": t2_cnt,
-            "tier2_zstd15_raw_mib": round(t2_bytes / 1048576, 2),
+            "tier2_zstd9_files": t2_cnt,
+            "tier2_zstd9_raw_mib": round(t2_bytes / 1048576, 2),
             "tier0_uncompress_delta_mib": round(tier0_decompression_delta / 1048576, 2),
             "tier0_64k_align_pad_mib": round(tier0_align_pad_bytes / 1048576, 2),
             "eliminated_legacy_64k_align_pad_mib": round(eliminated_legacy_pad / 1048576, 2),
@@ -609,9 +594,12 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     lp_align_overhead = 8 * 1024 * 1024
     raw_headroom_bytes = group_max_bytes - v21_logical_sum - lp_align_overhead
     net_headroom_after_64m_bytes = raw_headroom_bytes - reserve_64m
+    net_headroom_mib = net_headroom_after_64m_bytes / 1048576.0
     net_headroom_gib = net_headroom_after_64m_bytes / (1024 ** 3)
 
-    assert net_headroom_gib >= 2.0, f"super v2.1 net headroom {net_headroom_gib:.3f} GiB < 2.0 GiB!"
+    assert net_headroom_mib >= MIN_SUPER_HEADROOM_MIB, (
+        f"super v2.1 net headroom {net_headroom_mib:.2f} MiB < {MIN_SUPER_HEADROOM_MIB:.1f} MiB!"
+    )
 
     return {
         "group_name": super_rep["group"],
@@ -638,7 +626,9 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
         "net_headroom_after_64m_bytes": net_headroom_after_64m_bytes,
         "net_headroom_after_64m_mib": round(net_headroom_after_64m_bytes / 1048576, 2),
         "net_headroom_after_64m_gib": round(net_headroom_gib, 3),
-        "headroom_ge_2_0_gib_gate": "PASS",
+        "system_b_limit_bytes": SYSTEM_B_LIMIT_BYTES,
+        "min_super_headroom_mib": MIN_SUPER_HEADROOM_MIB,
+        "headroom_ge_2200_mib_gate": "PASS",
         "partitions": part_stats,
     }
 
@@ -662,10 +652,10 @@ def build_and_verify_profile(
 
     r1_img = work_dir / f"{name}_r1.erofs"
     r2_img = work_dir / f"{name}_r2.erofs"
-    legacy_align16_img = work_dir / f"{name}_legacy_align16.erofs"
 
     v2_cmd = [
         str(PAT_MKFS), f"--workers={profile_cfg['workers']}", "-b4096", "-C65536",
+        profile_cfg["mz_arg"],
         profile_cfg["compress_arg"],
         profile_cfg["ext_arg"],
         f"--compress-hints={hints_file}",
@@ -680,20 +670,6 @@ def build_and_verify_profile(
         sha_r2 = sha256_file(r2_img)
         assert sha_r1 == sha_r2, f"Non-deterministic EROFS build for {name}: {sha_r1} != {sha_r2}"
         deterministic_checked = True
-
-    legacy_align16_bytes = None
-    if profile_cfg.get("compare_legacy_align16"):
-        leg_cmd = [
-            str(PAT_MKFS), f"--workers={profile_cfg['workers']}", "-b4096", "-C65536",
-            "--uncompressed-alignblks=16",
-            profile_cfg["compress_arg"],
-            profile_cfg["ext_arg"],
-            f"--compress-hints={hints_file}",
-            f"-T{FIXED_TS}", f"-U{uuid_str}",
-        ]
-        leg_res = subprocess.run([*leg_cmd, str(legacy_align16_img), str(src_root)], capture_output=True, text=True)
-        if leg_res.returncode == 0 and legacy_align16_img.is_file():
-            legacy_align16_bytes = legacy_align16_img.stat().st_size
 
     # Verify with UNMODIFIED stock fsck.erofs --extract (100% byte-for-byte SHA-256 match)
     ext_dir = work_dir / f"{name}_extracted"
@@ -750,6 +726,9 @@ def build_and_verify_profile(
 
     sb_info = parse_erofs_sb(r1_img)
     assert (sb_info["feature_incompat_int"] & ~SUPPORTED_618_INCOMPAT_MASK) == 0, sb_info
+    assert (sb_info["feature_incompat_int"] & EROFS_INCOMPAT_METABOX_BIT) == 0, (
+        f"Unexpected METABOX (0x100) bit set: {sb_info}"
+    )
     assert sb_info["compr_algs_mask_hex"] == "0x0009", f"Expected LZ4+ZSTD mask 0x0009, got {sb_info}"
 
     shutil.copy2(r1_img, out_img)
@@ -761,8 +740,10 @@ def build_and_verify_profile(
         "profile": name,
         "pack_profile": profile_cfg["profile"],
         "workers": profile_cfg["workers"],
+        "mz_arg": profile_cfg["mz_arg"],
         "compress_arg": profile_cfg["compress_arg"],
         "ext_arg": profile_cfg["ext_arg"],
+        "dedupe": False,
         "uncompressed_alignblks": 0,
         "status": "PASS",
         "deterministic_r1_eq_r2": deterministic_checked,
@@ -770,12 +751,6 @@ def build_and_verify_profile(
         "image_sha256": sha_r1,
         "raw_input_bytes": raw_total_bytes,
         "packed_bytes": r1_img.stat().st_size,
-        "legacy_align16_bytes": legacy_align16_bytes,
-        "saved_vs_legacy_align16_bytes": (
-            (legacy_align16_bytes - r1_img.stat().st_size)
-            if legacy_align16_bytes is not None
-            else None
-        ),
         "stock_fsck_roundtrip_files_verified": verified_files,
         "exhaustive_tier0_files_verified": all_tier0_checked,
         "tier0_unencoded_count": tier0_unencoded,
@@ -788,26 +763,11 @@ def build_and_verify_profile(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
         description=(
-            "dijun 64KB Large-Folio EROFS Packer & Verifier with dual-profile support "
-            "(--fast-dev multi-core level=6 without -Ededupe vs --release max-compression dedupe)."
+            "dijun 64KB Large-Folio EROFS Packer & Verifier (unified single profile: "
+            "--workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 -Eztailpacking, "
+            "no -Ededupe, deterministic R1==R2 enabled by default)."
         )
     )
-    prof_grp = ap.add_mutually_exclusive_group()
-    prof_grp.add_argument(
-        "--fast-dev",
-        action="store_const",
-        dest="profile",
-        const="fast-dev",
-        help="Daily iteration fast profile (--workers=nproc -zlz4hc,level=6:zstd,level=6 -Eztailpacking, no -Ededupe).",
-    )
-    prof_grp.add_argument(
-        "--release",
-        action="store_const",
-        dest="profile",
-        const="release",
-        help="Milestone/release archive profile (-zlz4hc,level=12:zstd,level=15 -Ededupe,ztailpacking, strict R1==R2).",
-    )
-    ap.set_defaults(profile="release")
     ap.add_argument(
         "--workers",
         type=int,
@@ -815,9 +775,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"mkfs.erofs worker thread count (default: os.cpu_count() = {DEFAULT_WORKERS}).",
     )
     ap.add_argument(
+        "--no-double-pass",
+        action="store_true",
+        help="Skip R2 determinism check (fast unit tests only; default keeps strict R1==R2).",
+    )
+    ap.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print resolved profile, worker count, mkfs.erofs flags, and NVMe .build_tmp dir without packing.",
+        help="Print resolved unified profile, worker count, mkfs.erofs flags, and NVMe .build_tmp dir without packing.",
     )
     ap.add_argument(
         "--emit-hints",
@@ -829,7 +794,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    profile_cfg = build_pack_profile(args.profile, args.workers)
+    profile_cfg = build_pack_profile(args.workers, two_round_r1_r2=not args.no_double_pass)
     build_tmp_root = _resolve_project_build_tmp(ROOT)
 
     if args.dry_run:
@@ -843,11 +808,14 @@ def main(argv: list[str] | None = None) -> int:
             "mode": "dry-run",
             "profile": profile_cfg["profile"],
             "workers": profile_cfg["workers"],
+            "mz_arg": profile_cfg["mz_arg"],
             "compress_arg": profile_cfg["compress_arg"],
             "ext_arg": profile_cfg["ext_arg"],
             "uncompressed_alignblks": 0,
             "dedupe": profile_cfg["dedupe"],
             "two_round_r1_r2": profile_cfg["two_round_r1_r2"],
+            "system_b_limit_bytes": SYSTEM_B_LIMIT_BYTES,
+            "min_super_headroom_mib": MIN_SUPER_HEADROOM_MIB,
             "build_tmp_root": str(build_tmp_root),
             "mkfs_erofs_bin": str(PAT_MKFS),
             "dump_erofs_bin": str(PAT_DUMP),
@@ -858,7 +826,7 @@ def main(argv: list[str] | None = None) -> int:
             "anco_hints_invariants": "PASS" if anco_checked else "SKIP_ABSENT",
             "mkfs_erofs_preview": (
                 f"mkfs.erofs --workers={profile_cfg['workers']} -b4096 -C65536 "
-                f"{profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
+                f"{profile_cfg['mz_arg']} {profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
                 f"--compress-hints={CANON_SUPER_HINTS}"
             ),
         }

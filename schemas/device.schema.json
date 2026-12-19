@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://uniohos.github.io/docs/schemas/device.schema.json",
-  "title": "UniOHOS Declarative Device Porting Recipe (device.yaml)",
+  "$id": "https://paeoniaos.github.io/docs/schemas/device.schema.json",
+  "title": "PaeoniaOS Declarative Device Porting Recipe (device.yaml)",
   "type": "object",
   "required": [
     "schema_version",

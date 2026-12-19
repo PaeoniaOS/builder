@@ -34,7 +34,7 @@ typedef struct {
     uint32_t owner_uid;
     bool is_noquota;
     bool sb_readonly;
-    bool sb_has_compression; /* FALSE in F2FS v2 zero-compression volume */
+    bool sb_has_compression; /* FALSE in F2FS zero-compression volume */
     bool fi_hot_data;
     bool advise_hot;
     bool advise_cold;
@@ -292,7 +292,7 @@ static int count_open_fds(void)
 }
 
 /* =========================================================================
- * Test 1: F2FS v2 Zero-Compression Mount Validator + HMFS 0x8004f547 Hot Pin
+ * Test 1: F2FS Zero-Compression Mount Validator + HMFS 0x8004f547 Hot Pin
  * ========================================================================= */
 static void test_f2fs_v2_zero_comp_and_hmfs_hot_pin(void)
 {

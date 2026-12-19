@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: Apache-2.0
-"""Zero-dependency declarative YAML/JSON loader for UniOHOS device.yaml recipes."""
+"""Zero-dependency declarative YAML/JSON loader for PaeoniaOS device.yaml recipes."""
 
 from __future__ import annotations
 
