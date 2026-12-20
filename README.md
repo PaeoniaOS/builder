@@ -56,9 +56,8 @@ paeonia-builder open-base-info --arch arm64
 # Dry-run Approach B local BYOF synthesis plan (100% offline, zero remote blobs)
 paeonia-builder byof-plan --device examples/dijun-reference.yaml --dry-run
 
-# Run unit tests & hygiene gate (compat alias `uniohos-builder` also installed; or run `python3 -m uniohos_builder`)
+# Run unit tests (compat alias `uniohos-builder` also installed; or run `python3 -m uniohos_builder`)
 python3 -m unittest discover -s tests -v
-python3 scripts/check_hygiene.py
 ```
 
 ---
@@ -74,5 +73,5 @@ python3 scripts/check_hygiene.py
 ## 5. License & Compliance
 
 - Licensed under the [Apache License, Version 2.0](LICENSE) (selected utility headers/sources under `fs-tools/` carry compatible `MIT` or dual `Apache-2.0 OR (GPL-2.0-only WITH Linux-syscall-note)` SPDX headers).
-- **Compliance & Contributing**: Source and configuration only (zero proprietary binaries); commits require DCO 1.1 sign-off (`git commit -s`). See [`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md) and [`CONTRIBUTING.md`](https://github.com/PaeoniaOS/.github/blob/main/CONTRIBUTING.md).
+- **Compliance & Contributing**: Source and configuration only (zero proprietary binaries); commits require DCO 1.1 sign-off (`git commit -s`); run `python3 scripts/check_hygiene.py` before opening a PR. See [`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md) and [`CONTRIBUTING.md`](https://github.com/PaeoniaOS/.github/blob/main/CONTRIBUTING.md).
 - **Non-Affiliation**: PaeoniaOS is not a standalone operating system; it is an independent open-source project porting HarmonyOS & OpenHarmony to non-native hardware, not affiliated with any silicon or device vendor; brand names are used solely for hardware compatibility identification.
