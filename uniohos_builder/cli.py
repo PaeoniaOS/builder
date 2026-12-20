@@ -161,7 +161,7 @@ def cmd_byof_plan(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="paeonia-builder",
-        description="PaeoniaOS System Build & Local BYOF Synthesis CLI",
+        description="HarmonyOS/OpenHarmony Porting Manifest & Local BYOF Synthesis CLI (PaeoniaOS)",
     )
     sub = ap.add_subparsers(dest="subcommand", required=True)
 
