@@ -2,11 +2,11 @@
 
 # PaeoniaOS/builder
 
-[![CI](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml/badge.svg)](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PaeoniaOS/builder?include_prereleases&label=Release)](https://github.com/PaeoniaOS/builder/releases) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-23644C)](LICENSE) [![Docs Portal](https://img.shields.io/badge/Docs-PaeoniaOS_Portal-D62846)](https://paeoniaos.github.io/docs/tools/builder)
+[![CI](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml/badge.svg)](https://github.com/PaeoniaOS/builder/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PaeoniaOS/builder?include_prereleases&label=Release)](https://github.com/PaeoniaOS/builder/releases) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-23644C)](LICENSE) [![Docs Portal](https://img.shields.io/badge/Docs-PaeoniaOS_Portal-D62846)](https://paeoniaos.com/tools/builder)
 
 **Device Recipe Validator, BYOF Synthesis Planner, Filesystem Tooling (`fs-tools`), and Hotbind Test Harness**
 
-> **Official Documentation**: [Builder & BYOF Guide — PaeoniaOS Docs Portal](https://paeoniaos.github.io/docs/tools/builder)  
+> **Official Documentation**: [Builder & BYOF Guide — PaeoniaOS Docs Portal](https://paeoniaos.com/tools/builder)  
 > **Project Scope & Compliance**: **Bringing HarmonyOS to more devices.** PaeoniaOS is **not a standalone operating system**; it is an open-source project porting HarmonyOS & OpenHarmony to non-native hardware (BSP, verification, recovery, and tooling). Currently under active development with zero proprietary firmware or prebuilt commercial images hosted; see [`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md).
 
 ---
@@ -64,7 +64,7 @@ python3 -m unittest discover -s tests -v
 
 ## 4. Related Repositories
 
-- **Official Documentation Portal**: [Builder & BYOF Reference](https://paeoniaos.github.io/docs/tools/builder)
+- **Official Documentation Portal**: [Builder & BYOF Reference](https://paeoniaos.com/tools/builder)
 - **Validated Device Manifests**: [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices)
 - **Runtime & Silicon Consumers**: [`PaeoniaOS/core`](https://github.com/PaeoniaOS/core) and [`PaeoniaOS-Devices/xiaomi-xring-o1-bsp`](https://github.com/PaeoniaOS-Devices/xiaomi-xring-o1-bsp)
 
