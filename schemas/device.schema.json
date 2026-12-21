@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paeoniaos.github.io/docs/schemas/device.schema.json",
+  "$id": "https://paeoniaos.com/schemas/device.schema.json",
   "title": "PaeoniaOS Declarative Device Porting Recipe (device.yaml)",
   "type": "object",
   "required": [
