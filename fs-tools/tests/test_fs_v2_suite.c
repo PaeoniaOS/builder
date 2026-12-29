@@ -353,7 +353,7 @@ static void test_f2fs_v2_zero_comp_and_hmfs_hot_pin(void)
     assert(pol.tier == DIJUN_V2_DATA_HOT_DB_PIN_CURSEG && !pol.enable_f2fs_compression &&
            pol.pin_hot_data_hmfs_ioctl && !pol.mkfs_hot_ext_eligible);
 
-    assert(dijun_f2fs_v2_classify_data_file("/data/dijun-ext/anco_os4_gms_rootfs.erofs", &pol) == 0);
+    assert(dijun_f2fs_v2_classify_data_file("/data/dijun-ext/container_os4_gms_rootfs.erofs", &pol) == 0);
     assert(pol.tier == DIJUN_V2_DATA_CONTAINER_BACKED_RAW && !pol.enable_f2fs_compression);
 
     assert(dijun_f2fs_v2_classify_data_file("/data/service/el2/100/hmdfs/account/files/DCIM/VID.mp4", &pol) == 0);
@@ -679,7 +679,7 @@ int main(void)
     int fd_after = count_open_fds();
     int fd_delta = (fd_before >= 0 && fd_after >= 0) ? (fd_after - fd_before) : 0;
     assert(fd_delta == 0);
-    /* Verify FUSE_PASSTHROUGH UAPI ABI alignment with anco_fuse_passthrough.patch */
+    /* Verify FUSE_PASSTHROUGH UAPI ABI alignment with container_fuse_passthrough.patch */
     struct {
         int32_t fd;
         uint32_t flags;

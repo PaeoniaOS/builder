@@ -1,0 +1,192 @@
+{
+  "schema_version": "dijun.fs_v2.p1_2_daemons_init_manifest.v1",
+  "stage": "b000046-p1-2",
+  "selinux_policy_contract": {
+    "new_cil_rules_allowed": true,
+    "delta_cil": "bsp/recovery-updater/daemon/configs/selinux_delta_dijun_ota_daemon.cil",
+    "registry_json": "bsp/security-codesign/enforcing-boot-guard/configs/DELTA_CILS.json",
+    "registry_label": "b000046_dijun_ota_daemon",
+    "file_contexts": "bsp/security-codesign/enforcing-boot-guard/configs/file_contexts",
+    "required_file_contexts": [
+      {
+        "pattern": "/vendor/bin/dijun_ota_daemon",
+        "context": "u:object_r:dijun_ota_daemon_exec:s0"
+      },
+      {
+        "pattern": "/dev/unix/socket/dijun/ota\\.v1",
+        "context": "u:object_r:dijun_ota_socket:s0"
+      },
+      {
+        "pattern": "/data/vendor/dijun_ota(/.*)?",
+        "context": "u:object_r:dijun_ota_data_file:s0"
+      },
+      {
+        "pattern": "/dev/block/by-name/(boot_[ab]|init_boot_[ab]|vendor_boot_[ab]|recovery_[ab]|dtbo_[ab]|vbmeta_[ab]|vbmeta_system_[ab]|super)",
+        "context": "u:object_r:dijun_ota_block_device:s0"
+      },
+      {
+        "pattern": "/dev/unix/socket/dijun/euicc\\.v1",
+        "context": "u:object_r:dijun_sidecar_socket:s0"
+      },
+      {
+        "pattern": "/vendor/bin/dijun_euicc_bridge",
+        "context": "u:object_r:dijun_euicc_exec:s0"
+      }
+    ],
+    "euicc_new_cil_rules": 0,
+    "euicc_existing_cil": "bsp/perf-standby/configs/00c/selinux_delta_mod12_r3_avc.cil"
+  },
+  "sota_format_header": {
+    "bsp_relpath": "bsp/recovery-updater/common/sota_format.h",
+    "expected_sha256": "6fbb1569333d19407cd2f9a5a9b4d3bc03fb9ca858f502574e3707081f4c6108"
+  },
+  "targets": [
+    {
+      "id": "ota_daemon_bin",
+      "artifact_name": "dijun_ota_daemon",
+      "partition": "vendor",
+      "rel_path": "bin/dijun_ota_daemon",
+      "mode": "0755",
+      "uid": 0,
+      "gid": 0,
+      "selinux_context": "u:object_r:dijun_ota_daemon_exec:s0",
+      "kind": "arm64_elf_exec",
+      "require_ohos_musl": true,
+      "require_hardening": true,
+      "forbid_dyn_undef_symbols": [
+        "dlopen",
+        "dlsym",
+        "dlclose",
+        "abort",
+        "fchmod",
+        "fchmodat",
+        "chmod",
+        "system",
+        "popen",
+        "bcmp",
+        "rand",
+        "srand",
+        "__emutls_get_address",
+        "__emutls_register_common"
+      ]
+    },
+    {
+      "id": "ota_daemon_cfg",
+      "source_relpath": "bsp/recovery-updater/daemon/configs/init.dijun.ota_daemon.cfg",
+      "partition": "vendor",
+      "rel_path": "etc/init/init.dijun.ota_daemon.cfg",
+      "mode": "0644",
+      "uid": 0,
+      "gid": 0,
+      "selinux_context": "u:object_r:vendor_etc_file:s0",
+      "kind": "init_cfg"
+    },
+    {
+      "id": "local_backup_bin",
+      "artifact_name": "dijun_local_backup",
+      "partition": "vendor",
+      "rel_path": "bin/dijun_local_backup",
+      "mode": "0755",
+      "uid": 0,
+      "gid": 0,
+      "selinux_context": "u:object_r:vendor_bin_file:s0",
+      "kind": "arm64_elf_exec",
+      "require_ohos_musl": true,
+      "require_hardening": true,
+      "forbid_dyn_undef_symbols": [
+        "dlopen",
+        "dlsym",
+        "dlclose",
+        "abort",
+        "fchmod",
+        "fchmodat",
+        "chmod",
+        "system",
+        "popen",
+        "bcmp",
+        "rand",
+        "srand",
+        "__emutls_get_address",
+        "__emutls_register_common"
+      ]
+    },
+    {
+      "id": "euicc_bridge_bin",
+      "artifact_name": "dijun_euicc_bridge",
+      "partition": "vendor",
+      "rel_path": "bin/dijun_euicc_bridge",
+      "mode": "0755",
+      "uid": 0,
+      "gid": 0,
+      "selinux_context": "u:object_r:dijun_euicc_exec:s0",
+      "kind": "arm64_elf_exec",
+      "require_ohos_musl": false,
+      "require_bionic": true,
+      "expected_interp": "/system/bin/linker64",
+      "required_needed": [
+        "libdl.so",
+        "libc.so"
+      ],
+      "required_markers": [
+        "dlopen",
+        "libssl.so",
+        "/dev/unix/socket/dijun/euicc.v1"
+      ],
+      "require_hardening": true,
+      "forbid_dyn_undef_symbols": [
+        "abort",
+        "fchmod",
+        "fchmodat",
+        "chmod",
+        "system",
+        "popen",
+        "bcmp",
+        "rand",
+        "srand",
+        "__emutls_get_address",
+        "__emutls_register_common"
+      ]
+    },
+    {
+      "id": "euicc_napi_so",
+      "artifact_name": "libeuiccnapi.so",
+      "partition": "vendor",
+      "rel_path": "lib64/libeuiccnapi.so",
+      "hap_embed_note": "Primary load path is embedded inside PaeoniaOSDeviceServices.hap libs/arm64-v8a/libeuiccnapi.so (R2-Hygiene prunes external libs/ dir).",
+      "mode": "0644",
+      "uid": 0,
+      "gid": 0,
+      "selinux_context": "u:object_r:vendor_lib_file:s0",
+      "kind": "arm64_elf_napi_so",
+      "require_hardening": true,
+      "required_needed": [
+        "libace_napi.z.so",
+        "libc.so"
+      ],
+      "required_markers": [
+        "euiccnapi",
+        "rpc",
+        "parseActivationCode",
+        "hashConfirmationCode",
+        "getDualSimStatus",
+        "/dev/unix/socket/dijun/euicc.v1"
+      ],
+      "forbid_dyn_undef_symbols": [
+        "dlopen",
+        "dlsym",
+        "dlclose",
+        "abort",
+        "fchmod",
+        "fchmodat",
+        "chmod",
+        "system",
+        "popen",
+        "bcmp",
+        "rand",
+        "srand",
+        "__emutls_get_address",
+        "__emutls_register_common"
+      ]
+    }
+  ]
+}

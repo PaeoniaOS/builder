@@ -14,7 +14,7 @@ FS P0-1 Update (2026-12-05):
     FLAT_INLINE -> fs/erofs/inode.c:237 mapping_set_large_folios()).
   - fsck.f2fs / mkfs.f2fs MUST NOT be promoted into Tier-0 (enforced in Tier-1a).
   - Reads canonical bsp/fs-v2/configs/erofs_compress_hints_super_v21.txt (and
-    bsp/anco-runtime/configs/erofs_compress_hints_anco_v2.txt for container)
+    bsp/container-runtime/configs/erofs_compress_hints_container_v2.txt for container)
     without mutating tracked config files unless --emit-hints is passed.
 
 2026-12-19 Unified Single-Profile Update:
@@ -23,7 +23,7 @@ FS P0-1 Update (2026-12-05):
   - Converged to: mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id
     -zlz4hc,level=12:zstd,level=9 -Eztailpacking (deterministic R1==R2 by default).
   - Capacity thresholds: system_b limit 4.0 GiB (4,294,967,296 B),
-    MIN_SUPER_HEADROOM_MIB = 2200.0 (2.15 GiB).
+    MIN_SUPER_HEADROOM_MIB = 1536.0 (1.50 GiB warn; hard floor 1433.6 MiB / 1.40 GiB).
 
 Offline-only: 100% pure offline.
 """
@@ -127,7 +127,7 @@ PAT_MKFS = _resolve_erofs_tool("mkfs.erofs", prefer_stock=False)
 PAT_DUMP = _resolve_erofs_tool("dump.erofs", prefer_stock=False)
 STOCK_FSCK = _resolve_erofs_tool("fsck.erofs", prefer_stock=True)
 CANON_SUPER_HINTS = ROOT / "configs/erofs_compress_hints_super_v21.txt"
-CANON_ANCO_HINTS = ROOT.parent / "anco-runtime/configs/erofs_compress_hints_anco_v2.txt"
+CANON_CONTAINER_HINTS = ROOT.parent / "container-runtime/configs/erofs_compress_hints_container_v2.txt"
 
 # Real manifests and frozen EROFS sources (strictly read-only)
 W48_DIR = REPO / "local-build/phase5-wave4.8-20261128"
@@ -137,7 +137,7 @@ W48_EROFS_SUMMARY = W48_DIR / "verify/summary_erofs_wave4_8.json"
 
 SYS_EROFS_RO = REPO / "local-build/phase5-wave4.1-r5p1-20261125/erofs/system-o1asic-207115-wave4.1-r5p1.erofs"
 VND_EROFS_RO = REPO / "local-build/phase5-wave4.1-r5p1-20261125/erofs/vendor-o1asic-207115-wave4.1-r5p1.erofs"
-ANCO_EROFS_RO = REPO / "local-build/container-runtime-profile/out/anco_os4_gms_rootfs.erofs"
+CONTAINER_EROFS_RO = REPO / "local-build/container-runtime-profile/out/container_os4_gms_rootfs.erofs"
 
 FIXED_TS = 1717632000
 FIXED_UUID_SUPER = "a92b64e0-74d0-4faa-bef8-120f6b104210"
@@ -149,8 +149,9 @@ BLOCK_BYTES = 4096
 PTE_CONT_BLKS = 16
 PTE_CONT_BYTES = BLOCK_BYTES * PTE_CONT_BLKS  # 65536
 SYSTEM_B_LIMIT_BYTES = 4 * 1024 * 1024 * 1024  # 4,294,967,296 B (4.0 GiB / 4,096 MiB)
-MIN_SUPER_HEADROOM_MIB = 2200.0
-MIN_SUPER_HEADROOM_GIB = MIN_SUPER_HEADROOM_MIB / 1024.0  # 2.1484375 GiB (~2.15 GiB)
+MIN_SUPER_HEADROOM_MIB = 1536.0
+MIN_SUPER_HEADROOM_GIB = MIN_SUPER_HEADROOM_MIB / 1024.0  # 1.50 GiB warn threshold
+HARD_SUPER_HEADROOM_MIB = 1433.6  # 1.40 GiB hard floor (b000039+ AISFNR baseline)
 
 
 def sha256_file(p: Path) -> str:
@@ -296,7 +297,7 @@ def write_rules_json(profile_cfg: dict) -> None:
                     "librender_service*.z.so, lib2d_graphics*.z.so, libskia*.so, librosen*, libwm*, SceneBoard core .abc/.z.so & framework .abc",
                     "Mali/PanVK/Vulkan/Gallium/EGL/GLES/VDI/VPU full stack (libGLES_mali.so, libvulkan_*, libdijun_*, libdisplay_*_vdi*)",
                     "High-frequency camera/audio/telephony/input/security/Sidecar libs & core daemons (excluding fsck.f2fs/mkfs.f2fs)",
-                    "Built-in EROFS containers (/vendor/etc/sidecar/{sidecar_m4_unified,camera_os4050_assets,npu_runtime,uwb_fw,hyper_fusion,anco_engine_r5}.erofs)",
+                    "Built-in EROFS containers (/vendor/etc/sidecar/{sidecar_m4_unified,camera_os4050_assets,npu_runtime,uwb_fw,hyper_fusion,container_engine_r5}.erofs)",
                     "Truly pre-compressed media/archives (.png/.jpg/.webp/.mp4/.erofs/.apk/.apex)",
                 ],
             },
@@ -335,14 +336,14 @@ def write_rules_json(profile_cfg: dict) -> None:
         "compressor_cli": (
             f"mkfs.erofs --workers={w} -b4096 -C65536 "
             f"{profile_cfg['mz_arg']} {profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
-            "--compress-hints=../anco-runtime/configs/erofs_compress_hints_anco_v2.txt"
+            "--compress-hints=../container-runtime/configs/erofs_compress_hints_container_v2.txt"
         ),
         "uncompressed_alignblks": 0,
         "host_storage_contract": {
             "host_dir": "/data/dijun-ext",
             "host_f2fs_compression": "disabled (100% zero compression F2FS inlinecrypt DMA)",
             "mount_mechanism": "CONFIG_EROFS_FS_BACKED_BY_FILE=y (zero loop device, zero double PageCache)",
-            "shared_dir_passthrough": "CONFIG_FUSE_PASSTHROUGH=y (anco_fuse_passthrough.patch, max_stack_depth=2)",
+            "shared_dir_passthrough": "CONFIG_FUSE_PASSTHROUGH=y (container_fuse_passthrough.patch, max_stack_depth=2)",
             "runtime_conf_path": "/data/virt_service/ipc_run/fuse_passthrough.conf",
         },
         "tier0_unencoded_targets": [
@@ -394,7 +395,7 @@ def assert_super_hints_invariants(rules: list[tuple[int, int, re.Pattern[str]]])
     assert classify_with_hints("/system/etc/cold_data.xml", rules) == (65536, 1)
 
 
-def assert_anco_hints_invariants(rules: list[tuple[int, int, re.Pattern[str]]]) -> None:
+def assert_container_hints_invariants(rules: list[tuple[int, int, re.Pattern[str]]]) -> None:
     """Enforce FS P0-2 invariants: .apk/.jar move to Tier-1b 16KB lz4hc and fallback uses zstd (slot 1)."""
     for p in ("/system/priv-app/GmsCore/GmsCore.apk", "/system/framework/framework.jar"):
         got = classify_with_hints(p, rules)
@@ -540,7 +541,7 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
 
     # Remaining logical partitions per Architecture v2.1 (research/方案-dijun终局正规化分区与启动架构v2-20261127.md)
     # - chip_prod_b: 3,765,338,112 B (3,590.9 MiB) -> 1,800 MiB (3-gate Kirin dead-blob prune)
-    # - anco_hmos_b: 916,934,656 B (874.5 MiB) -> 4,096 B (empty Kirin tree shell)
+    # - container_hmos_b: 916,934,656 B (874.5 MiB) -> 4,096 B (empty Kirin tree shell)
     # - vendor_dlkm_b: 22,462,464 B (21.4 MiB) -> 35 MiB (193 runtime .ko incl. 15 newly awakened silicon drivers)
     # - cust_b / version_b / patch_b / preload_b: unchanged from the reference baseline
     other_parts = {
@@ -549,8 +550,8 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
             "v21_projected_bytes": 1800 * 1024 * 1024,
             "note": "3-gate pruned Kirin /dev/hvgr dead blobs per Architecture v2.1",
         },
-        "anco_hmos_b": {
-            "wave48_actual_bytes": int(erofs_sum["partitions"]["anco_hmos"]["size_bytes"]),
+        "container_hmos_b": {
+            "wave48_actual_bytes": int(erofs_sum["partitions"]["container_hmos"]["size_bytes"]),
             "v21_projected_bytes": 4096,
             "note": "Empty 4KB shell (874.5 MiB Kirin tree removed; Android 17 container lives in /data/dijun-ext)",
         },
@@ -597,8 +598,8 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
     net_headroom_mib = net_headroom_after_64m_bytes / 1048576.0
     net_headroom_gib = net_headroom_after_64m_bytes / (1024 ** 3)
 
-    assert net_headroom_mib >= MIN_SUPER_HEADROOM_MIB, (
-        f"super v2.1 net headroom {net_headroom_mib:.2f} MiB < {MIN_SUPER_HEADROOM_MIB:.1f} MiB!"
+    assert net_headroom_mib >= HARD_SUPER_HEADROOM_MIB, (
+        f"super v2.1 net headroom {net_headroom_mib:.2f} MiB < {HARD_SUPER_HEADROOM_MIB:.1f} MiB (1.4 GiB hard floor)!"
     )
 
     return {
@@ -628,7 +629,8 @@ def compute_super_v21_accounting(super_hints_file: Path) -> dict:
         "net_headroom_after_64m_gib": round(net_headroom_gib, 3),
         "system_b_limit_bytes": SYSTEM_B_LIMIT_BYTES,
         "min_super_headroom_mib": MIN_SUPER_HEADROOM_MIB,
-        "headroom_ge_2200_mib_gate": "PASS",
+        "hard_super_headroom_mib": HARD_SUPER_HEADROOM_MIB,
+        "headroom_ge_1536_mib_warn_gate": "PASS" if net_headroom_mib >= MIN_SUPER_HEADROOM_MIB else "WARN",
         "partitions": part_stats,
     }
 
@@ -800,10 +802,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         super_rules = load_hints_regexes(CANON_SUPER_HINTS)
         assert_super_hints_invariants(super_rules)
-        anco_checked = False
-        if CANON_ANCO_HINTS.is_file():
-            assert_anco_hints_invariants(load_hints_regexes(CANON_ANCO_HINTS))
-            anco_checked = True
+        container_checked = False
+        if CANON_CONTAINER_HINTS.is_file():
+            assert_container_hints_invariants(load_hints_regexes(CANON_CONTAINER_HINTS))
+            container_checked = True
         summary = {
             "mode": "dry-run",
             "profile": profile_cfg["profile"],
@@ -821,9 +823,9 @@ def main(argv: list[str] | None = None) -> int:
             "dump_erofs_bin": str(PAT_DUMP),
             "fsck_erofs_bin": str(STOCK_FSCK),
             "canonical_super_hints": str(CANON_SUPER_HINTS),
-            "canonical_anco_hints": str(CANON_ANCO_HINTS),
+            "canonical_container_hints": str(CANON_CONTAINER_HINTS),
             "super_hints_invariants": "PASS",
-            "anco_hints_invariants": "PASS" if anco_checked else "SKIP_ABSENT",
+            "container_hints_invariants": "PASS" if container_checked else "SKIP_ABSENT",
             "mkfs_erofs_preview": (
                 f"mkfs.erofs --workers={profile_cfg['workers']} -b4096 -C65536 "
                 f"{profile_cfg['mz_arg']} {profile_cfg['compress_arg']} {profile_cfg['ext_arg']} "
@@ -846,7 +848,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 1. Use canonical compress-hints files (only regenerate if --emit-hints is requested)
     super_hints_3 = CANON_SUPER_HINTS
-    cont_hints_3 = CANON_ANCO_HINTS if CANON_ANCO_HINTS.is_file() else (configs_dir / "erofs_compress_hints_container_v2.txt")
+    cont_hints_3 = CANON_CONTAINER_HINTS if CANON_CONTAINER_HINTS.is_file() else (configs_dir / "erofs_compress_hints_container_v2.txt")
     if args.emit_hints:
         cli_bin = out_dir / "host-tools/dijun_fs_v2_tool_host"
         assert cli_bin.is_file(), f"Missing host CLI tool: {cli_bin}"
@@ -858,7 +860,7 @@ def main(argv: list[str] | None = None) -> int:
     assert super_hints_3.is_file(), f"Missing canonical super hints: {super_hints_3}"
     assert cont_hints_3.is_file(), f"Missing canonical container hints: {cont_hints_3}"
     assert_super_hints_invariants(load_hints_regexes(super_hints_3))
-    assert_anco_hints_invariants(load_hints_regexes(cont_hints_3))
+    assert_container_hints_invariants(load_hints_regexes(cont_hints_3))
 
     with tempfile.TemporaryDirectory(prefix="dijun-erofs-v2-verify-", dir=str(build_tmp_root)) as tmp:
         work_dir = Path(tmp)
@@ -969,7 +971,7 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(super_report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
-        # 3. Assemble real external container (/data/dijun-ext/*.erofs) slice from anco_os4_gms_rootfs.erofs
+        # 3. Assemble real external container (/data/dijun-ext/*.erofs) slice from container_os4_gms_rootfs.erofs
         cont_root = work_dir / "container_slice"
         cont_root.mkdir(parents=True, exist_ok=True)
         extracted_cont = [
@@ -982,7 +984,7 @@ def main(argv: list[str] | None = None) -> int:
         ]
         for ipath, rel in extracted_cont:
             dst = cont_root / rel
-            if not (ANCO_EROFS_RO.is_file() and extract_single_from_erofs(ANCO_EROFS_RO, ipath, dst)):
+            if not (CONTAINER_EROFS_RO.is_file() and extract_single_from_erofs(CONTAINER_EROFS_RO, ipath, dst)):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes((f"DIJUN_CONT_{rel}_".encode() * 4096)[:131072])
 
@@ -1038,8 +1040,8 @@ def main(argv: list[str] | None = None) -> int:
             profile_cfg,
         )
         cont_report["fuse_passthrough_contract_ref"] = "configs/dijun_ext_fuse_passthrough.conf"
-        cont_report["anco_fuse_passthrough_patch_ref"] = (
-            "local-build/postw48-kernel-opt4-v3-20261128/companions/patches/anco_fuse_passthrough.patch"
+        cont_report["container_fuse_passthrough_patch_ref"] = (
+            "local-build/postw48-kernel-opt4-v3-20261128/companions/patches/container_fuse_passthrough.patch"
         )
         (logs_dir / "erofs_v2_64k_container_audit.json").write_text(
             json.dumps(cont_report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

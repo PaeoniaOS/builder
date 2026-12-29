@@ -21,6 +21,7 @@ classifiers = [
 
 [project.scripts]
 paeonia-builder = "uniohos_builder.cli:main"
+paeonia-ws = "uniohos_builder.ws:main"
 uniohos-builder = "uniohos_builder.cli:main"
 
 [tool.setuptools]

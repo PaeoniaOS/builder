@@ -74,12 +74,105 @@ def _validate_node(data: Any, schema: dict[str, Any], path: str, errors: list[st
             errors.append(f"{path}: {data} > maximum {schema['maximum']}")
 
 
+_HAUCET_ALLOWED_SUBCOMMANDS = frozenset({
+    "online",
+    "unpack",
+    "partition-info",
+    "oeminfo",
+    "entropy",
+})
+_NATIVE_ALLOWED_SUBCOMMANDS = frozenset({
+    "inspect",
+    "unpack",
+    "verify",
+    "partition-info",
+    "entropy",
+})
+_DANGEROUS_SUBCMD_PHRASES = (
+    "erofs repack",
+    "ramdisk repack",
+    "flash-script",
+)
+_DANGEROUS_SUBCMD_WORD_RE = re.compile(r"\b(?:fastboot|vcom|repack|cpio|flash)\b")
+_DONOR_CONTAINER_BACKEND = "donor-android-container"
+
+
+def _is_dangerous_unpacker_subcommand(norm: str) -> bool:
+    return any(p in norm for p in _DANGEROUS_SUBCMD_PHRASES) or bool(_DANGEROUS_SUBCMD_WORD_RE.search(norm))
+
+
 def validate_device_recipe(recipe: dict[str, Any], schema_path: str | None = None) -> list[str]:
     spath = schema_path or default_schema_path()
     with open(spath, "r", encoding="utf-8") as fh:
         schema = json.load(fh)
     errors: list[str] = []
     _validate_node(recipe, schema, "$", errors)
+
+    top_layer = recipe.get("top_layer")
+    unpacker = recipe.get("unpacker")
+    container_backend = recipe.get("container_backend")
+    byof_parts = recipe.get("byof_inputs", {}).get("local_partitions", []) if isinstance(recipe.get("byof_inputs"), dict) else []
+    sidecar_obj = recipe.get("sidecar")
+    sidecar_enabled = bool(sidecar_obj.get("enabled", False)) if isinstance(sidecar_obj, dict) else False
+    sidecar_services = sidecar_obj.get("services", []) if isinstance(sidecar_obj, dict) else []
+
+    if top_layer == "ohos-oss":
+        if container_backend == _DONOR_CONTAINER_BACKEND:
+            errors.append(
+                f"$.container_backend: top_layer 'ohos-oss' forbids donor container backend "
+                f"{_DONOR_CONTAINER_BACKEND!r} (use 'waydroid-lepton-oss' or 'none')"
+            )
+        if unpacker == "haucet-readonly":
+            errors.append(
+                "$.unpacker: top_layer 'ohos-oss' forbids 'haucet-readonly' donor firmware unpacker dependency (use 'native')"
+            )
+        if byof_parts:
+            errors.append(
+                "$.byof_inputs.local_partitions: top_layer 'ohos-oss' requires zero closed-source donor partitions ([])"
+            )
+        if sidecar_enabled:
+            errors.append(
+                "$.sidecar.enabled: top_layer 'ohos-oss' requires zero proprietary donor sidecar services (enabled=false)"
+            )
+        if isinstance(sidecar_services, list) and len(sidecar_services) > 0:
+            errors.append(
+                "$.sidecar.services: top_layer 'ohos-oss' requires empty sidecar.services ([])"
+            )
+
+    if unpacker == "haucet-readonly":
+        subcmds = recipe.get("unpacker_subcommands", [])
+        if isinstance(subcmds, list):
+            for idx, raw_cmd in enumerate(subcmds):
+                if not isinstance(raw_cmd, str):
+                    continue
+                norm = " ".join(raw_cmd.strip().lower().split())
+                if _is_dangerous_unpacker_subcommand(norm):
+                    errors.append(
+                        f"$.unpacker_subcommands[{idx}]: 'haucet-readonly' strictly rejects {raw_cmd!r} "
+                        "(read-only allowlist only: online/unpack/partition-info/oeminfo/entropy)"
+                    )
+                elif norm not in _HAUCET_ALLOWED_SUBCOMMANDS:
+                    errors.append(
+                        f"$.unpacker_subcommands[{idx}]: {raw_cmd!r} is outside read-only allowlist "
+                        f"{sorted(_HAUCET_ALLOWED_SUBCOMMANDS)}"
+                    )
+    elif unpacker in (None, "native"):
+        subcmds = recipe.get("unpacker_subcommands", [])
+        if isinstance(subcmds, list):
+            for idx, raw_cmd in enumerate(subcmds):
+                if not isinstance(raw_cmd, str):
+                    continue
+                norm = " ".join(raw_cmd.strip().lower().split())
+                if _is_dangerous_unpacker_subcommand(norm):
+                    errors.append(
+                        f"$.unpacker_subcommands[{idx}]: 'native' strictly rejects dangerous write/flash command {raw_cmd!r} "
+                        f"(read-only allowlist only: {sorted(_NATIVE_ALLOWED_SUBCOMMANDS)})"
+                    )
+                elif norm not in _NATIVE_ALLOWED_SUBCOMMANDS:
+                    errors.append(
+                        f"$.unpacker_subcommands[{idx}]: {raw_cmd!r} is outside native read-only allowlist "
+                        f"{sorted(_NATIVE_ALLOWED_SUBCOMMANDS)}"
+                    )
 
     if recipe.get("engineering_stage") == "stage-4":
         selinux = recipe.get("selinux", {})

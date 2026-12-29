@@ -13,7 +13,7 @@
     "raw_assets_total_mib": 15.11,
     "zero_data_dijun_ext_boot_dependency": true,
     "optional_external_only": [
-      "/data/dijun-ext/anco_os4_gms_rootfs.erofs"
+      "/data/dijun-ext/container_os4_gms_rootfs.erofs"
     ]
   },
   "tier0_64k_direct_backed_by_file_entries": [
@@ -54,8 +54,8 @@
       "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/hyper_fusion"
     },
     {
-      "vendor_path": "/vendor/etc/sidecar/anco_engine_r5.erofs",
-      "overlay_rel": "vendor_b/etc/sidecar/anco_engine_r5.erofs",
+      "vendor_path": "/vendor/etc/sidecar/container_engine_r5.erofs",
+      "overlay_rel": "vendor_b/etc/sidecar/container_engine_r5.erofs",
       "bytes": 69632,
       "sha256": "93d9aa0277c8a42a3b70ee6117f9e8806f5d0a6ba61c8c7753b82d12f67a5903",
       "tier": "Tier-0",
@@ -63,7 +63,7 @@
       "align_blocks": 1,
       "layout": "0 (EROFS_INODE_FLAT_PLAIN)",
       "selinux_context": "u:object_r:dijun_sidecar_file:s0",
-      "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/anco_ext"
+      "mount_contract": "EROFS_FS_BACKED_BY_FILE=y direct read-only mount -> /mnt/container_ext"
     }
   ],
   "sidecar_bt_codec_entries": [

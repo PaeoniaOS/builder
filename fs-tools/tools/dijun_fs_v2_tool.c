@@ -72,7 +72,7 @@ static int emit_container_hints(FILE *fp, bool two_col)
     fprintf(fp, "# SPDX-License-Identifier: MIT\n");
     fprintf(fp, "# dijun External Container (/data/dijun-ext/*.erofs) 64KB Large-Folio EROFS Rules\n");
     fprintf(fp, "# Paired with CONFIG_EROFS_FS_BACKED_BY_FILE=y + CONFIG_FUSE_PASSTHROUGH=y\n");
-    fprintf(fp, "# Note: Android-only canonical file is bsp/anco-runtime/configs/erofs_compress_hints_anco_v2.txt\n");
+    fprintf(fp, "# Note: Android-only canonical file is bsp/container-runtime/configs/erofs_compress_hints_container_v2.txt\n");
     fprintf(fp, "# Recommended mkfs.erofs CLI (erofs-utils 1.9.4 + patch 0003, unified single profile):\n");
     fprintf(fp, "#   mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id -zlz4hc,level=12:zstd,level=9 \\\n");
     fprintf(fp, "#              -Eztailpacking --compress-hints=<this_file>\n");

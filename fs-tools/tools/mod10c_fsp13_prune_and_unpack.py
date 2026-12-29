@@ -57,9 +57,9 @@ PARTITION_MOUNT_PREFIX = {
 }
 
 EXPECTED_NESTED_EROFS = {
-    "anco_engine_r5.erofs": {
+    "container_engine_r5.erofs": {
         "unpack_policy": "EXTERNAL_ONDEMAND_ONLY",
-        "target_prefix": "/vendor/sidecar_optional/anco_engine_r5",
+        "target_prefix": "/vendor/sidecar_optional/container_engine_r5",
         "reason": "Move out of default vendor_b post-fs mount; on-demand only for #11.4/#11.6",
     },
     "camera_os4050_assets.erofs": {
@@ -95,7 +95,7 @@ PROTECTED_BASENAMES = {
     "SystemResources.hap",
     "ArkWebCoreLegacy.hap",
     "ArkWebCore.hap",
-    "UniOHOSDeviceServices.hap",
+    "PaeoniaOSDeviceServices.hap",
     "Settings.hap",
     "fstab.O1_asic",
     "fstab.O1_asic.cal",
@@ -141,7 +141,7 @@ PROTECTED_PATH_PREFIXES = (
     ("system_b", "/system/app/SystemResources/"),
     ("system_b", "/system/app/ArkWebCoreLegacy/"),
     ("system_b", "/system/app/ArkWebCore/"),
-    ("system_b", "/system/app/UniOHOSDeviceServices/"),
+    ("system_b", "/system/app/PaeoniaOSDeviceServices/"),
     ("system_b", "/system/app/Settings/"),
     ("system_b", "/system/etc/selinux/"),
     ("vendor_b", "/etc/selinux/"),
@@ -198,8 +198,46 @@ FORBIDDEN_BG_DAEMONS = {
 # Unconditional boot/post-fs container mounts forbidden in main line (#10C / #11.4)
 FORBIDDEN_UNCONDITIONAL_MOUNTS = (
     "hyper_fusion.erofs",
-    "anco_engine_r5.erofs",
+    "container_engine_r5.erofs",
 )
+
+# Stage-4 G1 Sidecar slimming blacklist (verified byte-identical to phone/ or 0 refs in Sidecar + BSP)
+SIDECAR_FORBIDDEN_PAD_AUDIO_XMLS = (
+    "vendor/etc/audio/pad/acData/default/voice.xml",
+    "vendor/etc/audio/pad/acData/default/voip.xml",
+)
+
+SIDECAR_CONFIRMED_DEAD_LIBS = (
+    "vendor/lib64/soundfx/libswgamedapaidl.so",
+    "vendor/lib64/soundfx/libdlbvolaidl.so",
+    "vendor/lib64/hw/geofence_hal.so",
+    "vendor/lib64/hw/mtkflp.default.so",
+    "vendor/lib64/hw/mtkgeofence.default.so",
+    "vendor/lib64/hw/vendor.mediatek.hardware.nvram-impl.so",
+    "vendor/lib64/android.hardware.health@1.0.so",
+)
+
+SIDECAR_FORBIDDEN_ASSETS = SIDECAR_FORBIDDEN_PAD_AUDIO_XMLS + SIDECAR_CONFIRMED_DEAD_LIBS
+
+# Five Layer-4 isolated workers subject to on-demand / zero-idle-resident gating
+L4_ISLAND_DAEMONS = (
+    "xring_cam_host",
+    "dijun_vpu_bridge",
+    "dijun_mali_cl_daemon",
+    "misa_sidecar",
+    "dijun_npu_bridge",
+)
+
+
+def audit_sidecar_forbidden_assets(relpaths: list[str] | set[str] | tuple[str, ...]) -> list[str]:
+    """Return sorted forbidden tablet audio XMLs or confirmed dead Sidecar libs found in relpaths."""
+    blocked = set(SIDECAR_FORBIDDEN_ASSETS)
+    hits: set[str] = set()
+    for raw in relpaths:
+        norm = str(raw).replace("\\", "/").lstrip("/")
+        if norm in blocked:
+            hits.add(norm)
+    return sorted(hits)
 
 # Dynamic loader allowlist (VDI/HDI/critical passthrough shared libraries loaded via dlopen)
 DEFAULT_DLOPEN_ALLOWLIST = {
@@ -1128,12 +1166,12 @@ def read_super_lp_summary(super_img: Path, scratch_dir: Path) -> dict[str, Any]:
                 start_sec = int(m.group(1))
                 end_sec = int(m.group(2))
                 parts[cur_name] = parts.get(cur_name, 0) + (end_sec - start_sec + 1) * 512
-    anco_b = parts.get("anco_hmos_b", 0)
+    container_b = parts.get("container_hmos_b", 0)
     return {
         "present": True,
         "slot1_partitions_bytes": parts,
-        "anco_hmos_b_bytes": anco_b,
-        "anco_hmos_b_reclaimable_bytes": max(0, anco_b - 4096) if anco_b > 4096 else 0,
+        "container_hmos_b_bytes": container_b,
+        "container_hmos_b_reclaimable_bytes": max(0, container_b - 4096) if container_b > 4096 else 0,
         "vendor_dlkm_b_bytes": parts.get("vendor_dlkm_b", 0),
     }
 
@@ -1174,10 +1212,10 @@ def classify_prune_candidate(entry: FileEntry, extra_candidates: set[tuple[str, 
     if (part, p) in extra_candidates or (part, entry.full_path) in extra_candidates:
         return ("CUSTOM_CANDIDATE", "explicit_candidate_list")
 
-    # G1: Kirin / Legacy AnCo / Bisheng GPU compiler / vendor HAPs
+    # G1: Kirin / Legacy Container / Bisheng GPU compiler / vendor HAPs
     if part == "vendor_b":
         if p.startswith("/container_vendor/"):
-            return ("G1_KIRIN_ANCO_SPEC", "Legacy Kirin container_vendor directory")
+            return ("G1_KIRIN_CONTAINER_SPEC", "Legacy Kirin container_vendor directory")
         if "libbisheng" in lower:
             return ("G1_KIRIN_BISHENG_GPU", "Kirin Maleoon/Bisheng GPU compiler unused on Mali-G925")
         if p.endswith(".hap"):
@@ -1185,7 +1223,7 @@ def classify_prune_candidate(entry: FileEntry, extra_candidates: set[tuple[str, 
 
     if part == "sys_prod_b":
         if p.startswith("/container_vendor/"):
-            return ("G1_SYS_PROD_ANCO_SPEC", "Legacy Kirin container_vendor residual under sys_prod_b")
+            return ("G1_SYS_PROD_CONTAINER_SPEC", "Legacy Kirin container_vendor residual under sys_prod_b")
 
     # G2: Huawei DaVinci / Kirin HiAI .om/.omc models & HiAI dead service stack
     if part == "vendor_b":
@@ -1209,7 +1247,7 @@ def classify_prune_candidate(entry: FileEntry, extra_candidates: set[tuple[str, 
 
     if part == "system_b":
         if p.startswith("/system/app/DijunGeekCenter/") or base == "DijunGeekCenter.hap":
-            return ("G3_OBSOLETE_GEEKCENTER_HAP", "Superseded by UniOHOSDeviceServices.hap")
+            return ("G3_OBSOLETE_GEEKCENTER_HAP", "Superseded by PaeoniaOSDeviceServices.hap")
 
     if part == "vendor_b":
         # Self-duplicated .ko in /lib/modules vs /lib/modules/dijun
@@ -2140,6 +2178,22 @@ def audit_nested_erofs_images(
                         "recommended_fc_rule": f"{re.escape(unpacked_target)} {rec_ctx}",
                     })
 
+        sidecar_forbidden_hits: list[str] = []
+        sidecar_forbidden_bytes = 0
+        if name == "sidecar_m4_unified.erofs":
+            sidecar_forbidden_hits = audit_sidecar_forbidden_assets(
+                [ie.path for ie in inner_entries if ie.ftype != "dir"]
+            )
+            hit_set = set(sidecar_forbidden_hits)
+            sidecar_forbidden_bytes = sum(
+                ie.size for ie in inner_entries
+                if ie.ftype == "reg" and ie.path.lstrip("/") in hit_set
+            )
+            rep["sidecar_forbidden_assets_count"] = len(sidecar_forbidden_hits)
+            rep["sidecar_forbidden_assets_bytes"] = sidecar_forbidden_bytes
+            rep["sidecar_forbidden_assets_hits"] = sidecar_forbidden_hits
+            rep["sidecar_slimming_gate_pass"] = (len(sidecar_forbidden_hits) == 0)
+
         rep.update({
             "inner_total_entries": len(inner_entries),
             "inner_regular_files": reg_cnt,
@@ -2180,6 +2234,12 @@ def audit_nested_erofs_images(
         "global_target_conflicts": len(global_conflicts),
         "global_missing_inner_xattrs": len(global_xattr_missing),
         "global_path_escapes": len(global_path_escapes),
+        "sidecar_forbidden_assets_hits": [
+            h for ar in archive_reports for h in ar.get("sidecar_forbidden_assets_hits", [])
+        ],
+        "sidecar_forbidden_assets_bytes": sum(
+            int(ar.get("sidecar_forbidden_assets_bytes", 0)) for ar in archive_reports
+        ),
         "archives": archive_reports,
     }
 
@@ -2225,7 +2285,7 @@ def audit_init_cfgs_and_forbidden_daemons(all_entries: list[FileEntry]) -> dict[
       1. init.O1_asic.cfg zero duplicate/redundant import /vendor/etc/init/*.cfg
       2. Zero duplicate imports in any init cfg
       3. Zero enabled/auto-started forbidden store or container background daemons
-      4. Flag unconditional post-fs mounts of hyper_fusion.erofs / anco_engine_r5.erofs
+      4. Flag unconditional post-fs mounts of hyper_fusion.erofs / container_engine_r5.erofs
     """
     o1_asic_duplicate_imports: list[str] = []
     o1_asic_vendor_init_imports: list[str] = []
@@ -2387,6 +2447,7 @@ def apply_prune_and_unpack_plan(
     fsck_erofs: Path | None,
     erofs_export: Path | None,
     scratch_dir: Path,
+    strip_sidecar_forbidden: bool = False,
 ) -> dict[str, Any]:
     """
     Fail-Closed staging applier:
@@ -2525,6 +2586,30 @@ def apply_prune_and_unpack_plan(
             else:
                 raise RuntimeError("Either erofs-export or dump.erofs is required for nested EROFS unpack")
 
+            stripped_entries: list[dict[str, Any]] = []
+            if name == "sidecar_m4_unified.erofs":
+                sc_hits = audit_sidecar_forbidden_assets(
+                    [ie.path for ie in inner_entries if ie.ftype != "dir"]
+                )
+                if sc_hits:
+                    if not strip_sidecar_forbidden:
+                        raise ValueError(
+                            f"Fail-Closed Sidecar forbidden asset blocked ({len(sc_hits)}): {sc_hits[:5]}"
+                        )
+                    hit_set = set(sc_hits)
+                    filtered_entries: list[FileEntry] = []
+                    for ie in inner_entries:
+                        norm_p = ie.path.lstrip("/")
+                        if ie.ftype != "dir" and norm_p in hit_set:
+                            stripped_entries.append({
+                                "archive": name,
+                                "path": norm_p,
+                                "size_bytes": ie.size,
+                            })
+                            continue
+                        filtered_entries.append(ie)
+                    inner_entries = filtered_entries
+
             target_prefix = policy["target_prefix"].rstrip("/")
             if not target_prefix.startswith("/vendor/"):
                 raise ValueError(f"Unpack target must remain inside /vendor/: {target_prefix}")
@@ -2576,6 +2661,7 @@ def apply_prune_and_unpack_plan(
                 "rel_prefix": rel_prefix,
                 "ext_d": ext_d,
                 "inner_entries": inner_entries,
+                "stripped_entries": stripped_entries,
             })
 
     # ALL pre-flight checks passed -> commit to out_dir safely (preserving symlinks without following)
@@ -2601,6 +2687,7 @@ def apply_prune_and_unpack_plan(
         vendor_out = out_dir / "vendor_b"
         vendor_out.mkdir(parents=True, exist_ok=True)
         unpacked_archives: list[dict[str, Any]] = list(skipped_archives)
+        all_stripped_sidecar: list[dict[str, Any]] = []
 
         for plan in pre_unpacked_plans:
             name = plan["name"]
@@ -2608,6 +2695,8 @@ def apply_prune_and_unpack_plan(
             rel_prefix = plan["rel_prefix"]
             ext_d = plan["ext_d"]
             inner_entries = plan["inner_entries"]
+            plan_stripped = plan.get("stripped_entries", [])
+            all_stripped_sidecar.extend(plan_stripped)
             files_unpacked = 0
             # Unpack directories first, then regular files, then symlinks (prevents intra-archive symlink shadow)
             ordered_entries = (
@@ -2644,7 +2733,13 @@ def apply_prune_and_unpack_plan(
 
         (out_dir / "unpack_fs_config.tsv").write_text("\n".join(fs_config_lines) + "\n", encoding="utf-8")
         (out_dir / "unpack_file_contexts.delta").write_text("\n".join(fc_delta_lines) + "\n", encoding="utf-8")
-        unpack_summary = {"performed": True, "archives": unpacked_archives}
+        unpack_summary = {
+            "performed": True,
+            "archives": unpacked_archives,
+            "stripped_sidecar_assets": all_stripped_sidecar,
+            "stripped_sidecar_count": len(all_stripped_sidecar),
+            "stripped_sidecar_bytes": sum(int(x["size_bytes"]) for x in all_stripped_sidecar),
+        }
 
     receipt = {
         "schema": "dijun.mod10c.fsp13.apply_receipt.v1",
@@ -2689,8 +2784,8 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         )
 
     file_reclaim_b = p["prune_safe_bytes"]
-    anco_reclaim_b = slp.get("anco_hmos_b_reclaimable_bytes", 0)
-    combined_reclaim_b = file_reclaim_b + anco_reclaim_b
+    container_reclaim_b = slp.get("container_hmos_b_reclaimable_bytes", 0)
+    combined_reclaim_b = file_reclaim_b + container_reclaim_b
 
     lines.extend([
         "",
@@ -2700,8 +2795,8 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         f"(ELFs parsed: `{p['total_elf_files_parsed']:,}`, Declarative configs scanned: `{p['total_config_files_scanned']:,}`)",
         f"- **Fixed-Point Closure Iterations**: `{p['closure_iterations']}`",
         f"- **PRUNE_SAFE (4 EROFS Partitions)**: **`{p['prune_safe_count']:,}` files / `{file_reclaim_b:,} B` (`{file_reclaim_b / (1024*1024):.2f} MiB`)**",
-        f"- **LP `anco_hmos_b` On-Demand Zeroing (`super.img` Slot 1)**: **`{anco_reclaim_b:,} B` (`{anco_reclaim_b / (1024*1024):.2f} MiB`)**",
-        f"- **Combined Exact Reclaimable (4 EROFS + `anco_hmos_b` LP)**: **`{combined_reclaim_b:,} B` (`{combined_reclaim_b / (1024**3):.3f} GiB` / `{combined_reclaim_b / (1024*1024):.2f} MiB`)**",
+        f"- **LP `container_hmos_b` On-Demand Zeroing (`super.img` Slot 1)**: **`{container_reclaim_b:,} B` (`{container_reclaim_b / (1024*1024):.2f} MiB`)**",
+        f"- **Combined Exact Reclaimable (4 EROFS + `container_hmos_b` LP)**: **`{combined_reclaim_b:,} B` (`{combined_reclaim_b / (1024**3):.3f} GiB` / `{combined_reclaim_b / (1024*1024):.2f} MiB`)**",
         f"- **Gate-Blocked (Protected / Referenced)**: `{p['blocked_count']:,}` files / `{p['blocked_bytes']:,} B` "
         f"(Gate 1B HDI passthrough: `{p.get('gate1b_hdi_passthrough_blocked_count', 0)}`, "
         f"Gate 2B ELF .rodata/.abc: `{p.get('gate2b_elf_rodata_blocked_count', 0)}`)",
@@ -2756,7 +2851,7 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         f"- **Scattered `.ko` Outside `vendor_dlkm_b`**: `{k['scattered_ko_outside_vendor_dlkm_count']}` files (`{k['scattered_ko_total_bytes']:,} B`), self-duplicates: `{k['self_duplicate_ko_names']}`",
         f"- **`init.O1_asic.cfg` Duplicate / Redundant `/vendor/etc/init/*.cfg` Imports**: `{len(ic['init_o1_asic_redundant_vendor_imports'])}` redundant, `{len(ic['init_o1_asic_duplicate_imports'])}` duplicate (`PASS={ic['init_o1_asic_import_gate_pass']}`)",
         f"- **Forbidden Background Daemon Violations**: `{len(ic['forbidden_daemon_violations'])}` (`PASS={ic['zero_forbidden_bg_daemons_pass']}`)",
-        f"- **Unconditional Container `post-fs` Mounts (`hyper_fusion`/`anco_engine_r5`)**: `{len(ic['unconditional_container_mounts'])}` (`PASS={ic['zero_unconditional_container_mounts_pass']}`)",
+        f"- **Unconditional Container `post-fs` Mounts (`hyper_fusion`/`container_engine_r5`)**: `{len(ic['unconditional_container_mounts'])}` (`PASS={ic['zero_unconditional_container_mounts_pass']}`)",
         "",
     ])
     if ic["forbidden_daemon_violations"]:
@@ -2885,6 +2980,12 @@ def audit_images_or_staged(
         "partition_superblocks": part_superblocks,
         "three_gate_prune": prune_res,
         "nested_erofs_audit": nested_res,
+        "sidecar_forbidden_assets_audit": {
+            "blacklist_count": len(SIDECAR_FORBIDDEN_ASSETS),
+            "hits_count": len(nested_res.get("sidecar_forbidden_assets_hits", [])),
+            "hits_bytes": int(nested_res.get("sidecar_forbidden_assets_bytes", 0)),
+            "hits": nested_res.get("sidecar_forbidden_assets_hits", []),
+        },
         "ko_scattering_audit": ko_res,
         "init_and_daemon_audit": init_res,
         "super_lp_accounting": super_lp,
@@ -2944,7 +3045,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ap.add_argument("--images-dir", type=Path, help="Directory containing {system_b,vendor_b,sys_prod_b,chip_prod_b}.img")
     ap.add_argument("--staged-root", action="append", default=[], help="Partition staged dir as part_name=/abs/path")
-    ap.add_argument("--super-img", type=Path, default=None, help="Optional super.img for LP anco_hmos_b accounting")
+    ap.add_argument("--super-img", type=Path, default=None, help="Optional super.img for LP container_hmos_b accounting")
     ap.add_argument("--dump-erofs", type=Path, default=None)
     ap.add_argument("--fsck-erofs", type=Path, default=None)
     ap.add_argument("--erofs-export", type=Path, default=None)
@@ -2961,6 +3062,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", type=Path, default=None, help="Isolated output directory for --apply-plan")
     ap.add_argument("--nested-erofs-dir", type=Path, default=None, help="Optional directory containing nested .erofs to unpack")
     ap.add_argument("--file-contexts", type=Path, default=None, help="Optional file_contexts for unpack delta check")
+    ap.add_argument(
+        "--strip-sidecar-forbidden",
+        action="store_true",
+        help="Strip SIDECAR_FORBIDDEN_ASSETS when unpacking sidecar_m4_unified.erofs (default: Fail-Closed error)",
+    )
 
     args = ap.parse_args(argv)
 
@@ -3042,11 +3148,11 @@ def main(argv: list[str] | None = None) -> int:
             p = report["three_gate_prune"]
             n = report["nested_erofs_audit"]
             slp = report["super_lp_accounting"]
-            comb = p["prune_safe_bytes"] + slp.get("anco_hmos_b_reclaimable_bytes", 0)
+            comb = p["prune_safe_bytes"] + slp.get("container_hmos_b_reclaimable_bytes", 0)
             print(
                 f"MOD10C_FSP13_AUDIT_OK prune_safe_files={p['prune_safe_count']} "
                 f"prune_safe_bytes={p['prune_safe_bytes']} blocked_files={p['blocked_count']} "
-                f"anco_lp_reclaim_bytes={slp.get('anco_hmos_b_reclaimable_bytes', 0)} "
+                f"container_lp_reclaim_bytes={slp.get('container_hmos_b_reclaimable_bytes', 0)} "
                 f"combined_reclaim_bytes={comb} nested_erofs={n['sidecar_dir_erofs_count']} "
                 f"elapsed_sec={report['elapsed_sec']}"
             )
@@ -3065,6 +3171,7 @@ def main(argv: list[str] | None = None) -> int:
             fsck_erofs=fsck_erofs,
             erofs_export=erofs_export,
             scratch_dir=scratch_dir,
+            strip_sidecar_forbidden=args.strip_sidecar_forbidden,
         )
         print(
             f"MOD10C_FSP13_APPLY_OK pruned_files={receipt['pruned_count']} "

@@ -57,6 +57,31 @@
       "type": "string",
       "enum": ["stage-0", "stage-1", "stage-2", "stage-3", "stage-4"]
     },
+    "top_layer": {
+      "type": "string",
+      "enum": ["ohos-oss", "hmos-donor"],
+      "description": "One-base-two-tops target layer: pure open-source OpenHarmony ('ohos-oss') or local user-owned HMOS donor synthesis ('hmos-donor')."
+    },
+    "system_patch_mode": {
+      "type": "string",
+      "enum": ["bind-mount", "repack", "hybrid"],
+      "description": "Light-invasive system integration mode: prefer 'bind-mount' without repacking system.img, or fall back to unified 16-worker EROFS 'repack' / 'hybrid'."
+    },
+    "unpacker": {
+      "type": "string",
+      "enum": ["native", "haucet-readonly"],
+      "description": "Firmware unpacker mode: 'native' tooling or optional user-installed external read-only 'haucet-readonly' CLI (zero bundled GPL-3.0 binaries)."
+    },
+    "unpacker_subcommands": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Optional requested unpacker subcommands; restricted to read-only online/unpack/partition-info/oeminfo/entropy for 'haucet-readonly', and to read-only inspect/unpack/verify/partition-info/entropy (rejecting fastboot/vcom/erofs repack/repack/cpio/ramdisk repack/flash-script) for 'native'."
+    },
+    "container_backend": {
+      "type": "string",
+      "enum": ["donor-android-container", "waydroid-lepton-oss", "none"],
+      "description": "Two-stage Android container backend: Phase-1 'donor-android-container' (hmos-donor only), Phase-2 open-source 'waydroid-lepton-oss' slot, or 'none'."
+    },
     "bootloader": {
       "type": "object",
       "required": ["ab_slots"],
@@ -106,6 +131,7 @@
     "sidecar": {
       "type": "object",
       "required": ["enabled", "services"],
+      "description": "When top_layer=='ohos-oss', enabled=false and services=[] declare zero proprietary donor services.",
       "properties": {
         "enabled": { "type": "boolean" },
         "bionic_api_level": { "type": "integer" },
@@ -141,6 +167,7 @@
     "byof_inputs": {
       "type": "object",
       "required": ["zero_remote_blobs", "local_partitions"],
+      "description": "When top_layer=='ohos-oss', local_partitions=[] declares zero proprietary donor partitions.",
       "properties": {
         "zero_remote_blobs": { "type": "boolean", "const": true },
         "local_partitions": { "type": "array", "minItems": 0, "items": { "type": "string" } }
