@@ -30,6 +30,8 @@ def build_track_a_spec(arch: str = "arm64") -> dict[str, Any]:
         "license": "Apache-2.0",
         "upstream_baseline": "OpenHarmony 5.1 / 6.0 Standard System",
         "prebuilt_release_status": "specification_only_recipes_planned",
+        "planner_only": True,
+        "executes_build": False,
         "proprietary_blobs_bytes": 0,
         "proprietary_donor_required": False,
         "public_redistribution_allowed": True,
@@ -66,6 +68,8 @@ def build_ohos_plan(
     mesa_stack = "Mesa RADV / ANV / Iris / llvmpipe" if eff_arch == "x86_64" else "Mesa PanVK / Turnip / llvmpipe"
     return {
         "mode": "dry_run" if dry_run else "plan_only",
+        "planner_only": True,
+        "executes_build": False,
         "approach": "Approach A (Pure Open-Source OpenHarmony Top Layer)",
         "top_layer": "ohos-oss",
         "southbound_layer": "southbound-oss",
@@ -190,6 +194,8 @@ def build_byof_plan(recipe: dict[str, Any], dry_run: bool = True) -> dict[str, A
 
     return {
         "mode": "dry_run" if dry_run else "plan_only",
+        "planner_only": True,
+        "executes_build": False,
         "approach": "Approach B (Zero-Blob Local BYOF Synthesis)",
         "top_layer": top_layer,
         "system_patch_mode": system_patch_mode,
@@ -296,7 +302,8 @@ def cmd_ohos_plan(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(plan, ensure_ascii=False, indent=2))
     else:
-        print(f'OHOS_PLAN=READY mode={plan["mode"]} top_layer={plan["top_layer"]} artifact={plan["artifact_name"]}')
+        print(f'OHOS_PLAN=READY mode={plan["mode"]} planner_only=true top_layer={plan["top_layer"]} artifact={plan["artifact_name"]}')
+        print("Note: offline declarative validator & step planner only (does not compile or pack images).")
         print(f"Zero Proprietary Donor Assertion: {plan['zero_proprietary_donor_assertion']} (blobs={plan['proprietary_donor_blobs']})")
         for st in plan["steps"]:
             print(f"  [Step {st['step']}] {st['name']}: {st['action']}")
@@ -321,7 +328,8 @@ def cmd_byof_plan(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(plan, ensure_ascii=False, indent=2))
     else:
-        print(f'BYOF_PLAN=READY mode={plan["mode"]} device="{plan["device"]}" patch_mode={plan["system_patch_mode"]} unpacker={plan["unpacker"]}')
+        print(f'BYOF_PLAN=READY mode={plan["mode"]} planner_only=true device="{plan["device"]}" patch_mode={plan["system_patch_mode"]} unpacker={plan["unpacker"]}')
+        print("Note: offline declarative validator & step planner only (does not compile or pack images).")
         print(f"Remote Blob Downloads: {plan['remote_blob_downloads']} | Bundled External Unpacker Binaries: {plan['bundled_gpl3_binaries']}")
         for st in plan["steps"]:
             print(f"  [Step {st['step']}] {st['name']}: {st['action']}")
@@ -346,18 +354,18 @@ def main(argv: list[str] | None = None) -> int:
     p_ta.add_argument("--json", action="store_true", help="Emit JSON output")
     p_ta.set_defaults(func=cmd_track_a_info)
 
-    p_oh = sub.add_parser("ohos-plan", help="Generate dry-run pure open-source OpenHarmony top-layer plan")
+    p_oh = sub.add_parser("ohos-plan", help="Offline declarative validator & step planner for OpenHarmony top-layer (does not compile or pack images)")
     p_oh.add_argument("--device", default=None, help="Optional ohos-oss device.yaml recipe")
     p_oh.add_argument("--arch", default="arm64", choices=["arm64", "x86_64"])
     p_oh.add_argument("--schema", default=default_schema_path(), help="Path to device.schema.json")
-    p_oh.add_argument("--dry-run", action="store_true", default=True, help="Pure offline dry-run (default)")
+    p_oh.add_argument("--dry-run", action="store_true", default=True, help="Pure offline dry-run planner (default)")
     p_oh.add_argument("--json", action="store_true", help="Emit JSON output")
     p_oh.set_defaults(func=cmd_ohos_plan)
 
-    p_byof = sub.add_parser("byof-plan", help="Generate dry-run Approach B local BYOF synthesis plan")
+    p_byof = sub.add_parser("byof-plan", help="Offline declarative validator & step planner for local BYOF synthesis (does not compile or pack images)")
     p_byof.add_argument("--device", required=True, help="Path to device.yaml")
     p_byof.add_argument("--schema", default=default_schema_path(), help="Path to device.schema.json")
-    p_byof.add_argument("--dry-run", action="store_true", default=True, help="Pure offline dry-run (default)")
+    p_byof.add_argument("--dry-run", action="store_true", default=True, help="Pure offline dry-run planner (default)")
     p_byof.add_argument("--json", action="store_true", help="Emit JSON output")
     p_byof.set_defaults(func=cmd_byof_plan)
 

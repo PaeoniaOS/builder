@@ -799,17 +799,10 @@ if [ "$MODE" = "dry_run" ]; then
     "$PYTHON_BIN" -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$dry_tmp"
   }
 
-  # 自检 1：检查真实依赖脚本存在且签名合法（绝不自造 API）
-  for req in "$PROBE_RW_DIR/probe_rw.py" "$PREV_COLLECTOR"; do
-    if [ ! -f "$req" ]; then
-      echo "FAIL: 缺少必需工具: $req" >&2
-      cleanup_dry_tmp
-      exit 1
-    fi
-  done
-
+  # 自检 1：如提供外部私有通信工具则校验 API 签名；公开仓离线 --dry-run 允许缺省并诚实跳过
   sig_rc=0
-  PROBE_RW_DIR="$PROBE_RW_DIR" PREV_COLLECTOR="$PREV_COLLECTOR" "$PYTHON_BIN" -B - <<'PYEOF' || sig_rc=$?
+  if [ -f "$PROBE_RW_DIR/probe_rw.py" ] && [ -f "$PREV_COLLECTOR" ]; then
+    PROBE_RW_DIR="$PROBE_RW_DIR" PREV_COLLECTOR="$PREV_COLLECTOR" "$PYTHON_BIN" -B - <<'PYEOF' || sig_rc=$?
 import importlib.util, inspect, os, sys
 sys.path.insert(0, os.environ["PROBE_RW_DIR"])
 import probe_rw
@@ -828,6 +821,9 @@ assert params[:4] == ["pr", "out_dir", "name", "argv"], f"Unexpected safe_exec s
 assert "timeout_ms" in params and "max_bytes" in params
 print("  [API_SIGNATURE_CHECK] PASS (probe_rw.{find_port,open_port,Link,Probe} + safe_exec)")
 PYEOF
+  else
+    echo "  [API_SIGNATURE_CHECK] SKIP (external probe_rw.py / flash_and_verify.py not bundled; live modes require PAEONIA_PROBE_RW_DIR and PAEONIA_COLLECTOR_SCRIPT)"
+  fi
   if [ "$sig_rc" -ne 0 ]; then
     cleanup_dry_tmp
     exit 1

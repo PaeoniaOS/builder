@@ -23,7 +23,7 @@ FS P0-1 Update (2026-12-05):
   - Converged to: mkfs.erofs --workers=16 -b4096 -C65536 --MZ=id
     -zlz4hc,level=12:zstd,level=9 -Eztailpacking (deterministic R1==R2 by default).
   - Capacity thresholds: system_b limit 4.0 GiB (4,294,967,296 B),
-    MIN_SUPER_HEADROOM_MIB = 1536.0 (1.50 GiB warn; hard floor 1433.6 MiB / 1.40 GiB).
+    MIN_SUPER_HEADROOM_MIB = 2200.0 (1.50 GiB warn; hard floor 1433.6 MiB / 1.40 GiB).
 
 Offline-only: 100% pure offline.
 """
@@ -149,7 +149,7 @@ BLOCK_BYTES = 4096
 PTE_CONT_BLKS = 16
 PTE_CONT_BYTES = BLOCK_BYTES * PTE_CONT_BLKS  # 65536
 SYSTEM_B_LIMIT_BYTES = 4 * 1024 * 1024 * 1024  # 4,294,967,296 B (4.0 GiB / 4,096 MiB)
-MIN_SUPER_HEADROOM_MIB = 1536.0
+MIN_SUPER_HEADROOM_MIB = 2200.0
 MIN_SUPER_HEADROOM_GIB = MIN_SUPER_HEADROOM_MIB / 1024.0  # 1.50 GiB warn threshold
 HARD_SUPER_HEADROOM_MIB = 1433.6  # 1.40 GiB hard floor (b000039+ AISFNR baseline)
 

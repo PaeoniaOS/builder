@@ -13,6 +13,6 @@
 
 ## 2. Long-Term Open-Source Container & Signing References
 
-- **Waydroid (`1.6.3`)** (`GPL-3.0-only`, upstream architectural reference only; not bundled in `PaeoniaOS/builder`).
-- **Lepton & Redroid** (upstream open-source Linux Android container references for the reserved `container-oss` phase).
+- **[Waydroid](https://github.com/waydroid/waydroid) (`1.6.3`)** (`GPL-3.0-only`, upstream architectural reference only; not bundled in `PaeoniaOS/builder`).
+- **`Lepton` & [Redroid](https://github.com/remote-android/redroid-doc)** (`Apache-2.0`, upstream open-source Linux Android container references for the reserved `container-oss` phase).
 - **`hapsigner-rs`** (`MIT`, referenced signing toolchain direction for pure open-source OpenHarmony workflows).

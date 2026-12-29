@@ -164,6 +164,8 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertEqual(oh_plan["southbound_layer"], "southbound-oss")
         self.assertEqual(oh_plan["proprietary_donor_blobs"], 0)
         self.assertTrue(oh_plan["zero_proprietary_donor_assertion"])
+        self.assertTrue(oh_plan["planner_only"])
+        self.assertFalse(oh_plan["executes_build"])
 
         out = subprocess.check_output(
             [sys.executable, "-m", "uniohos_builder", "byof-plan", "--device", self.ref_yaml, "--json"],
@@ -172,6 +174,8 @@ class TestUniOhosBuilder(unittest.TestCase):
         )
         plan = json.loads(out)
         self.assertEqual(plan["mode"], "dry_run")
+        self.assertTrue(plan["planner_only"])
+        self.assertFalse(plan["executes_build"])
         self.assertEqual(plan["remote_blob_downloads"], 0)
         self.assertEqual(plan["bundled_gpl3_binaries"], 0)
         self.assertEqual(len(plan["steps"]), 5)
@@ -274,7 +278,7 @@ class TestUniOhosBuilder(unittest.TestCase):
         with contextlib.redirect_stdout(buf_ws):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
-        self.assertEqual(ws_cat["chipset_count"], 10)
+        self.assertEqual(ws_cat["chipset_count"], 9)
         self.assertEqual(ws_cat["device_count"], 14)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
@@ -284,20 +288,23 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         cat = json.loads(out_cat)
-        self.assertEqual(cat["chipset_count"], 10)
+        self.assertEqual(cat["chipset_count"], 9)
         self.assertEqual(cat["device_count"], 14)
         dev_keys = {d["device"] for d in cat["devices"]}
         self.assertIn("xiaomi/violin", dev_keys)
         self.assertIn("apple/snowcastle", dev_keys)
         self.assertIn("oppo/r11s", dev_keys)
         self.assertIn("xiaomi/tschick", dev_keys)
+        elish = [d for d in cat["devices"] if d["device"] == "xiaomi/elish"][0]
+        self.assertEqual(elish["soc_family"], "qualcomm-sm8250")
         bky = [d for d in cat["devices"] if d["device"] == "huawei/bky-w20n"][0]
         self.assertIn("MatePad Air 2024", bky["model"])
         self.assertIn("Soft Light Edition", bky["model"])
         self.assertNotIn("MatePad Pro " + "12.2", bky["model"])
         self.assertIn("柔光版", bky["model_zh"])
 
-        out_opd = subprocess.check_output(
+        # Default mode is strictly public repositories only (0 private/uncreated repos)
+        out_opd_pub = subprocess.check_output(
             [
                 sys.executable, "-m", "uniohos_builder", "ws-init",
                 "--device", "oneplus/opd2513", "--layout", "ohos-symlink",
@@ -306,8 +313,45 @@ class TestUniOhosBuilder(unittest.TestCase):
             cwd=ROOT,
             text=True,
         )
+        opd_pub = json.loads(out_opd_pub)
+        self.assertFalse(opd_pub["include_private"])
+        self.assertEqual(opd_pub["vendor_common_repos"], [])
+        self.assertEqual(opd_pub["soc_repos"], [])
+        self.assertEqual(opd_pub["device_repos"], [])
+        self.assertEqual(opd_pub["symlinks"], [])
+        self.assertEqual(len(opd_pub["skipped_private_repos"]), 5)
+
+        out_dijun_pub = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/dijun", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        dj_pub = json.loads(out_dijun_pub)
+        self.assertEqual(
+            dj_pub["soc_repos"],
+            ["PaeoniaOS-Devices/xiaomi-xring-o1-bsp", "PaeoniaOS-Devices/xiaomi-xring-o1-kernel"],
+        )
+        self.assertEqual(dj_pub["device_repos"], [])
+        self.assertEqual(len(dj_pub["skipped_private_repos"]), 2)
+        self.assertEqual([s["ohos_rel_path"] for s in dj_pub["symlinks"]], ["device/soc/xiaomi/xring-o1"])
+
+        # Explicit --include-private opts into full 2+2 topology
+        out_opd = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "oneplus/opd2513", "--layout", "ohos-symlink",
+                "--include-private", "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
         opd = json.loads(out_opd)
         self.assertEqual(opd["mode"], "dry_run")
+        self.assertTrue(opd["include_private"])
         self.assertIn("PaeoniaOS/ohos-kernel-drivers", opd["base_repos"])
         self.assertIn("PaeoniaOS/mesa-ohos", opd["base_repos"])
         self.assertIn("PaeoniaOS-Devices/qualcomm-common", opd["vendor_common_repos"])
@@ -319,7 +363,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             [
                 sys.executable, "-m", "uniohos_builder", "ws-init",
                 "--device", "apple/snowcastle", "--layout", "ohos-symlink",
-                "--dry-run", "--json",
+                "--include-private", "--dry-run", "--json",
             ],
             cwd=ROOT,
             text=True,
@@ -345,7 +389,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             [
                 sys.executable, "-m", "uniohos_builder", "ws-init",
                 "--device", "oppo/r11s", "--layout", "ohos-symlink",
-                "--dry-run", "--json",
+                "--include-private", "--dry-run", "--json",
             ],
             cwd=ROOT,
             text=True,
@@ -371,7 +415,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             [
                 sys.executable, "-m", "uniohos_builder", "ws-init",
                 "--device", "xiaomi/violin", "--layout", "ohos-symlink",
-                "--dry-run", "--json",
+                "--include-private", "--dry-run", "--json",
             ],
             cwd=ROOT,
             text=True,
@@ -397,7 +441,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             [
                 sys.executable, "-m", "uniohos_builder", "ws-init",
                 "--device", "xiaomi/tschick", "--layout", "ohos-symlink",
-                "--dry-run", "--json",
+                "--include-private", "--dry-run", "--json",
             ],
             cwd=ROOT,
             text=True,
@@ -436,7 +480,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             [
                 sys.executable, "-m", "uniohos_builder", "ws-init",
                 "--device", "xiaomi/jinghu", "--layout", "standard",
-                "--dry-run", "--shell",
+                "--include-private", "--dry-run", "--shell",
             ],
             cwd=ROOT,
             text=True,
