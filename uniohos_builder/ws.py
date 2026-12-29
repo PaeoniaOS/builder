@@ -26,7 +26,7 @@ BASE_REPO_NAMES: tuple[str, ...] = (
     "mesa-ohos",
 )
 
-# 7 distinct chipsets / 10 active research devices under the standard 2+2 topology.
+# 9 distinct chipsets / 12 active research devices under the standard 2+2 topology.
 DEVICE_CATALOG: dict[str, dict[str, Any]] = {
     "xiaomi/dijun": {
         "vendor": "xiaomi",
@@ -136,6 +136,28 @@ DEVICE_CATALOG: dict[str, dict[str, Any]] = {
         "soc_vendor": "mediatek",
         "soc_name": "mt6855",
         "vendor_common_repo": None,
+        "form_factor": "phone",
+    },
+    "apple/snowcastle": {
+        "vendor": "apple",
+        "codename": "snowcastle",
+        "model": "Apple iPhone 6s / 6s Plus",
+        "model_zh": "苹果 iPhone 6s / 6s Plus",
+        "soc_family": "apple-a9",
+        "soc_vendor": "apple",
+        "soc_name": "a9",
+        "vendor_common_repo": None,
+        "form_factor": "phone",
+    },
+    "oppo/r11s": {
+        "vendor": "oppo",
+        "codename": "r11s",
+        "model": "OPPO R11s",
+        "model_zh": "OPPO R11s",
+        "soc_family": "qualcomm-sdm660",
+        "soc_vendor": "qualcomm",
+        "soc_name": "sdm660",
+        "vendor_common_repo": "qualcomm-common",
         "form_factor": "phone",
     },
 }
@@ -638,7 +660,7 @@ def _add_ws_arguments(parser: argparse.ArgumentParser) -> None:
     grp = parser.add_mutually_exclusive_group()
     grp.add_argument("--device", default=None, help="Built-in <vendor>/<codename> (e.g. xiaomi/dijun, oneplus/opd2513)")
     grp.add_argument("--device-yaml", default=None, help="Path to any declarative device.yaml recipe")
-    parser.add_argument("--list-devices", action="store_true", help="List built-in 7-chipset / 10-device 2+2 catalog")
+    parser.add_argument("--list-devices", action="store_true", help="List built-in 9-chipset / 12-device 2+2 catalog")
     parser.add_argument("--workspace", default="./paeonia-ws", help="Target workspace directory (default: ./paeonia-ws)")
     parser.add_argument("--ohos-root", default=None, help="OpenHarmony source root for --layout ohos-symlink")
     parser.add_argument("--layout", default="standard", choices=["standard", "ohos-symlink"])

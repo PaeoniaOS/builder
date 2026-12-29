@@ -38,7 +38,7 @@
 5. **文件系统工具链与真机热调夹具（`fs-tools/` 与 `harness/`）**：
    统一维护 16 核单档 EROFS 打包规则（`64 KiB` 簇、`>= 64 KiB` 热代码免压、无空洞对齐；`erofs_v2_64k_packer.py`）、用户态 `HMFS` UAPI `ioctl` 头文件，以及单子系统 `MS_BIND` 热挂载验证夹具 `harness/hotbind_test_harness.sh`（默认 `--dry-run`）。板级 `fstab` 与挂载脚本位于 `PaeoniaOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。
 6. **2+2 多仓工作区一键检出与软链装配规划（`ws-init` / `paeonia-ws`）**：
-   内置 7 大芯片组 / 10 台在研机型映射表（亦支持 `--device-yaml`），输出 `PaeoniaOS/{core,builder,gki-sdk,ohos-kernel-drivers,mesa-ohos}`、厂商跨代仓（如 `qualcomm-common`）、芯片双仓 `<soc>-{bsp,kernel}` 与机型双仓 `<device>-{overlay,firmware}` 清单及 OpenHarmony `device/soc`、`device/board`、`vendor` 软链映射计划（默认 `--dry-run`，严格拦截 `..` 目录穿越）。
+   内置 9 大芯片组 / 12 台在研机型映射表（亦支持 `--device-yaml`），输出 `PaeoniaOS/{core,builder,gki-sdk,ohos-kernel-drivers,mesa-ohos}`、厂商跨代仓（如 `qualcomm-common`）、芯片双仓 `<soc>-{bsp,kernel}` 与机型双仓 `<device>-{overlay,firmware}` 清单及 OpenHarmony `device/soc`、`device/board`、`vendor` 软链映射计划（默认 `--dry-run`，严格拦截 `..` 目录穿越）。
 
 ### 双槽线刷与 Windows 批处理纯 ASCII 契约
 
