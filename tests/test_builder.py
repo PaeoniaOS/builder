@@ -274,8 +274,8 @@ class TestUniOhosBuilder(unittest.TestCase):
         with contextlib.redirect_stdout(buf_ws):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
-        self.assertEqual(ws_cat["chipset_count"], 9)
-        self.assertEqual(ws_cat["device_count"], 13)
+        self.assertEqual(ws_cat["chipset_count"], 10)
+        self.assertEqual(ws_cat["device_count"], 14)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
         out_cat = subprocess.check_output(
@@ -284,12 +284,13 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         cat = json.loads(out_cat)
-        self.assertEqual(cat["chipset_count"], 9)
-        self.assertEqual(cat["device_count"], 13)
+        self.assertEqual(cat["chipset_count"], 10)
+        self.assertEqual(cat["device_count"], 14)
         dev_keys = {d["device"] for d in cat["devices"]}
         self.assertIn("xiaomi/violin", dev_keys)
         self.assertIn("apple/snowcastle", dev_keys)
         self.assertIn("oppo/r11s", dev_keys)
+        self.assertIn("xiaomi/tschick", dev_keys)
         bky = [d for d in cat["devices"] if d["device"] == "huawei/bky-w20n"][0]
         self.assertIn("MatePad Air 2024", bky["model"])
         self.assertIn("Soft Light Edition", bky["model"])
@@ -391,6 +392,45 @@ class TestUniOhosBuilder(unittest.TestCase):
             [s["ohos_rel_path"] for s in vn["symlinks"]],
             ["device/soc/xiaomi/xring-o1", "device/board/xiaomi/violin", "vendor/xiaomi/violin"],
         )
+
+        out_ts = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/tschick", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        ts = json.loads(out_ts)
+        self.assertEqual(ts["mode"], "dry_run")
+        self.assertEqual(ts["soc_family"], "mediatek-mt5895")
+        self.assertEqual(ts["vendor_common_repos"], [])
+        self.assertEqual(
+            ts["soc_repos"],
+            ["PaeoniaOS-Devices/mediatek-mt5895-bsp", "PaeoniaOS-Devices/mediatek-mt5895-kernel"],
+        )
+        self.assertEqual(
+            ts["device_repos"],
+            ["PaeoniaOS-Devices/xiaomi-tschick-overlay", "PaeoniaOS-Devices/xiaomi-tschick-firmware"],
+        )
+        self.assertEqual(
+            [s["ohos_rel_path"] for s in ts["symlinks"]],
+            ["device/soc/mediatek/mt5895", "device/board/xiaomi/tschick", "vendor/xiaomi/tschick"],
+        )
+
+        tv_rec = copy.deepcopy(load_recipe(self.ref_yaml))
+        tv_rec["device"]["codename"] = "tschick"
+        tv_rec["device"]["model"] = "Xiaomi Mi TV Master 77 OLED"
+        tv_rec["device"]["form_factor"] = "tv"
+        tv_rec["soc"]["family"] = "mediatek-mt5895"
+        tv_rec["soc"]["bsp_repo"] = "PaeoniaOS-Devices/mediatek-mt5895-bsp"
+        tv_rec["soc"]["bsp_profile"] = "xiaomi/tschick"
+        tv_rec["soc"]["device_overlay_repo"] = "PaeoniaOS-Devices/xiaomi-tschick-overlay"
+        tv_rec["soc"]["kernel_repo"] = "PaeoniaOS-Devices/mediatek-mt5895-kernel"
+        tv_rec["engineering_stage"] = "stage-0"
+        tv_rec["gpu"]["fallback_mesa_driver"] = "panvk"
+        self.assertEqual(validate_device_recipe(tv_rec), [])
 
         out_jh = subprocess.check_output(
             [

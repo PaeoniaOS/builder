@@ -29,7 +29,7 @@
         "model": { "type": "string" },
         "codename": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
         "model_number": { "type": "string" },
-        "form_factor": { "type": "string", "enum": ["phone", "tablet", "sbc", "laptop"] },
+        "form_factor": { "type": "string", "enum": ["phone", "tablet", "sbc", "laptop", "tv"] },
         "arch": { "type": "string", "enum": ["arm64", "x86_64"] }
       }
     },

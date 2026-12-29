@@ -26,7 +26,7 @@ BASE_REPO_NAMES: tuple[str, ...] = (
     "mesa-ohos",
 )
 
-# 9 distinct chipsets / 13 active research devices under the standard 2+2 topology.
+# 10 distinct chipsets / 14 active research devices under the standard 2+2 topology.
 DEVICE_CATALOG: dict[str, dict[str, Any]] = {
     "xiaomi/dijun": {
         "vendor": "xiaomi",
@@ -170,6 +170,17 @@ DEVICE_CATALOG: dict[str, dict[str, Any]] = {
         "soc_name": "sdm660",
         "vendor_common_repo": "qualcomm-common",
         "form_factor": "phone",
+    },
+    "xiaomi/tschick": {
+        "vendor": "xiaomi",
+        "codename": "tschick",
+        "model": "Xiaomi Mi TV Master 77 OLED (L77M7-Z1)",
+        "model_zh": "小米电视大师 77 英寸 OLED (L77M7-Z1)",
+        "soc_family": "mediatek-mt5895",
+        "soc_vendor": "mediatek",
+        "soc_name": "mt5895",
+        "vendor_common_repo": None,
+        "form_factor": "tv",
     },
 }
 
@@ -671,7 +682,7 @@ def _add_ws_arguments(parser: argparse.ArgumentParser) -> None:
     grp = parser.add_mutually_exclusive_group()
     grp.add_argument("--device", default=None, help="Built-in <vendor>/<codename> (e.g. xiaomi/dijun, oneplus/opd2513)")
     grp.add_argument("--device-yaml", default=None, help="Path to any declarative device.yaml recipe")
-    parser.add_argument("--list-devices", action="store_true", help="List built-in 9-chipset / 13-device 2+2 catalog")
+    parser.add_argument("--list-devices", action="store_true", help="List built-in 10-chipset / 14-device 2+2 catalog")
     parser.add_argument("--workspace", default="./paeonia-ws", help="Target workspace directory (default: ./paeonia-ws)")
     parser.add_argument("--ohos-root", default=None, help="OpenHarmony source root for --layout ohos-symlink")
     parser.add_argument("--layout", default="standard", choices=["standard", "ohos-symlink"])

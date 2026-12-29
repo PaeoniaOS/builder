@@ -43,7 +43,7 @@
 - **`validate-device`**：依据 `schemas/device.schema.json` 校验 [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices) 配方，强制检查 `zero_remote_blobs == true`、`zero_neverallow == true`、`bsp_profile`、可选 `device_overlay_repo` 与 `dtbo_target`。
 - **`open-base-info` / `ohos-plan`（路线 A：纯开源）**：生成 `paeonia-ohos-open-base-<arch>.erofs` 规格（兼容旧名 `uniohos-open-base-<arch>.erofs`，支持 `arm64`/`x86_64`）与零闭源供体依赖的 `southbound-oss` 干跑计划。
 - **`byof-plan`（路线 B：本地 BYOF）**：输出 5 步 `--dry-run` 本地合成计划，支持 `system_patch_mode`（`bind-mount`、`repack`、`hybrid`）、`container_backend`（`donor-android-container`、`waydroid-lepton-oss`、`none`）与 `unpacker`（`native` 或用户自装外部 `haucet-readonly`）。
-- **`ws-init` / `paeonia-ws`**：规划 9 个芯片平台（SoC）、13 款机型（或 `--device-yaml`）的 2+2 多仓检出与 OpenHarmony `device/soc`、`device/board`、`vendor` 软链结构，默认 `--dry-run` 并拦截 `..` 路径穿越。
+- **`ws-init` / `paeonia-ws`**：规划 10 个芯片平台（SoC）、14 款机型（或 `--device-yaml`）的 2+2 多仓检出与 OpenHarmony `device/soc`、`device/board`、`vendor` 软链结构，默认 `--dry-run` 并拦截 `..` 路径穿越。
 - **外部工具与参考项目**：开源 Android 容器运行时路线参考 `Waydroid 1.6.3`、`Lepton`、`Redroid` 与 MIT `hapsigner-rs`。可选外部只读拆包工具致谢 [`ljlVink/haucet`](https://github.com/ljlVink/haucet)（`GPL-3.0-only`），本仓不内嵌也不分发其源码或二进制（见 [`THIRD_PARTY_NOTICES.zh-CN.md`](THIRD_PARTY_NOTICES.zh-CN.md)）。
 - **刷写顺序与脚本编码**：板级 `fstab` 与挂载脚本位于 `PaeoniaOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。线刷脚本先刷物理分区、`super` 置末（支持 `_a`/`_b` 与 `--skip-recovery`）。Windows `.bat`/`.cmd` 脚本必须保持纯 7-bit ASCII、无 BOM、`CRLF`、禁 `chcp 65001`、禁引号内 `set /p` `^` 转义。
 
