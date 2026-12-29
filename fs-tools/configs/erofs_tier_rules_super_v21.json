@@ -24,8 +24,9 @@
     "kernel_path": "fs/erofs/inode.c:237 mapping_set_large_folios() -> fs/erofs/data.c iomap_readahead() -> arch/arm64/mm/contpte.c:459 ARM64 PTE_CONT",
     "target_tier0_code_budget_mib": 650,
     "system_b_limit_bytes": 4294967296,
-    "min_super_headroom_mib": 2200.0,
-    "minimum_super_headroom_gib": 2.15
+    "min_super_headroom_mib": 1536.0,
+    "minimum_super_headroom_gib": 1.50,
+    "hard_super_headroom_mib": 1433.6
   },
   "tiers": [
     {
@@ -40,7 +41,7 @@
         "librender_service*.z.so, lib2d_graphics*.z.so, libskia*.so, librosen*, libwm*, SceneBoard core .abc/.z.so & framework .abc",
         "Mali/PanVK/Vulkan/Gallium/EGL/GLES/VDI/VPU full stack (libGLES_mali.so, libvulkan_*, libdijun_*, libdisplay_*_vdi*)",
         "High-frequency camera/audio/telephony/input/security/Sidecar libs & core daemons (excluding fsck.f2fs/mkfs.f2fs)",
-        "Built-in EROFS containers (/vendor/etc/sidecar/{sidecar_m4_unified,camera_os4050_assets,npu_runtime,uwb_fw,hyper_fusion,anco_engine_r5}.erofs)",
+        "Built-in EROFS containers (/vendor/etc/sidecar/{sidecar_m4_unified,camera_os4050_assets,npu_runtime,uwb_fw,hyper_fusion,container_engine_r5}.erofs)",
         "Truly pre-compressed media/archives (.png/.jpg/.webp/.mp4/.erofs/.apk/.apex)"
       ]
     },

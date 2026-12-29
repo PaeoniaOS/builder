@@ -564,8 +564,8 @@ class TestMod10cFsP13(unittest.TestCase):
         for prot in ("SceneBoard.hap", "SystemResources.hap", "ArkWebCoreLegacy.hap", "DijunControl.hap", "Settings.hap"):
             self.assertNotIn(prot, pruned_bases)
 
-        # 4. Reclaimable accounting (>1.60 GB combined with anco_hmos_b LP)
-        comb = man["prune_safe_bytes"] + rep["super_lp_accounting"]["anco_hmos_b_reclaimable_bytes"]
+        # 4. Reclaimable accounting (>1.60 GB combined with container_hmos_b LP)
+        comb = man["prune_safe_bytes"] + rep["super_lp_accounting"]["container_hmos_b_reclaimable_bytes"]
         self.assertGreater(comb, 1_500_000_000)
 
         # 5. Scattered .ko & self-duplicates caught
@@ -1026,8 +1026,8 @@ class TestMod10cFsP13(unittest.TestCase):
         )
         # Isolated /container_vendor/ ELF referencing a custom config MUST NOT pollute host Gate 2B!
         write_file(
-            ven_d / "container_vendor/vendor/lib64/libdead_anco.so",
-            build_elf64_with_rodata(b"/chip_prod/etc/rsmc/dead_anco_only.json\x00"),
+            ven_d / "container_vendor/vendor/lib64/libdead_container.so",
+            build_elf64_with_rodata(b"/chip_prod/etc/rsmc/dead_container_only.json\x00"),
         )
 
         # 3) Active HAP containing modules.abc referencing a custom json config (Gate 2B .abc scan)
@@ -1045,7 +1045,7 @@ class TestMod10cFsP13(unittest.TestCase):
         write_file(cpb_d / "etc/display/effect/displayengine/aod_brightness_config.xml", "<aod/>\n")
         write_file(cpb_d / "etc/sensors/lushan/fc_params_unfold.xml", "<lushan/>\n")
         write_file(cpb_d / "etc/rsmc/abc_referenced.json", "{}\n")
-        write_file(cpb_d / "etc/rsmc/dead_anco_only.json", "{}\n")
+        write_file(cpb_d / "etc/rsmc/dead_container_only.json", "{}\n")
         write_file(ven_d / "etc/hiai/default/ai_config.xml", "<ai/>\n")
         write_file(ven_d / "etc/hiai/default/ai_igs_config.xml", "<igs/>\n")
         write_file(ven_d / "etc/init/init.dijun.phase1_accept.cfg", json.dumps({"jobs": [], "services": []}))
@@ -1114,7 +1114,7 @@ class TestMod10cFsP13(unittest.TestCase):
 
         # Must STILL be PRUNE_SAFE: Kirin .om model, container_vendor-only ref, unreferenced CMM bin, dead phase1_accept.cfg
         self.assertIn(("vendor_b", "/etc/camera/kirin_dead.om"), pruned_keys)
-        self.assertIn(("chip_prod_b", "/etc/rsmc/dead_anco_only.json"), pruned_keys)
+        self.assertIn(("chip_prod_b", "/etc/rsmc/dead_container_only.json"), pruned_keys)
         self.assertIn(("chip_prod_b", "/etc/hw_odm/CMM-AL00/ncfg/GCF_00101/GCF_00101.bin"), pruned_keys)
         self.assertIn(("vendor_b", "/etc/init/init.dijun.phase1_accept.cfg"), pruned_keys)
 

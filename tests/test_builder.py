@@ -90,6 +90,8 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         data_arm = json.loads(out_arm)
+        self.assertEqual(data_arm["artifact_name"], "paeonia-ohos-open-base-arm64.erofs")
+        self.assertEqual(data_arm["legacy_artifact_name_compat"], "uniohos-open-base-arm64.erofs")
         self.assertEqual(data_arm["proprietary_blobs_bytes"], 0)
         self.assertTrue(data_arm["public_redistribution_allowed"])
         self.assertEqual(data_arm["prebuilt_release_status"], "specification_only_recipes_planned")
@@ -100,8 +102,126 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         data_x86 = json.loads(out_x86)
+        self.assertEqual(data_x86["artifact_name"], "paeonia-ohos-open-base-x86_64.erofs")
         self.assertIn("RADV", " ".join(data_x86["components"]))
         self.assertNotIn("PanVK", " ".join(data_x86["components"]))
+
+    def test_one_base_two_tops_schema_and_mutual_exclusions(self) -> None:
+        base = copy.deepcopy(load_recipe(self.ref_yaml))
+        oss_rec = copy.deepcopy(base)
+        oss_rec["top_layer"] = "ohos-oss"
+        oss_rec["system_patch_mode"] = "bind-mount"
+        oss_rec["unpacker"] = "native"
+        oss_rec["container_backend"] = "waydroid-lepton-oss"
+        oss_rec["sidecar"] = {"enabled": False, "services": []}
+        oss_rec["byof_inputs"] = {"zero_remote_blobs": True, "local_partitions": []}
+        self.assertEqual(validate_device_recipe(oss_rec), [])
+
+        bad_c = copy.deepcopy(oss_rec)
+        bad_c["container_backend"] = "donor-android-container"
+        self.assertTrue(any("container_backend" in e for e in validate_device_recipe(bad_c)))
+
+        bad_u = copy.deepcopy(oss_rec)
+        bad_u["unpacker"] = "haucet-readonly"
+        self.assertTrue(any("haucet-readonly" in e for e in validate_device_recipe(bad_u)))
+
+        bad_svc = copy.deepcopy(oss_rec)
+        bad_svc["sidecar"] = {"enabled": False, "services": ["vpu"]}
+        self.assertTrue(any("sidecar.services" in e for e in validate_device_recipe(bad_svc)))
+
+        native_ok = copy.deepcopy(oss_rec)
+        native_ok["unpacker"] = "native"
+        native_ok["unpacker_subcommands"] = ["inspect", "unpack", "verify", "partition-info", "entropy"]
+        self.assertEqual(validate_device_recipe(native_ok), [])
+
+        for bad_cmd in ("fastboot", "vcom", "erofs repack", "repack", "cpio", "ramdisk repack", "flash-script"):
+            native_bad = copy.deepcopy(oss_rec)
+            native_bad["unpacker"] = "native"
+            native_bad["unpacker_subcommands"] = [bad_cmd]
+            self.assertTrue(any("unpacker_subcommands" in e for e in validate_device_recipe(native_bad)), bad_cmd)
+
+        donor_ok = copy.deepcopy(base)
+        donor_ok["top_layer"] = "hmos-donor"
+        donor_ok["system_patch_mode"] = "bind-mount"
+        donor_ok["unpacker"] = "haucet-readonly"
+        donor_ok["unpacker_subcommands"] = ["online", "unpack", "partition-info", "oeminfo", "entropy"]
+        donor_ok["container_backend"] = "donor-android-container"
+        self.assertEqual(validate_device_recipe(donor_ok), [])
+
+        for bad_cmd in ("erofs repack", "fastboot flash", "repack"):
+            donor_bad = copy.deepcopy(donor_ok)
+            donor_bad["unpacker_subcommands"] = [bad_cmd]
+            self.assertTrue(any("unpacker_subcommands" in e for e in validate_device_recipe(donor_bad)), bad_cmd)
+
+    def test_ohos_plan_and_byof_plan_haucet_bind_mount_modes(self) -> None:
+        out_oh = subprocess.check_output(
+            [sys.executable, "-m", "uniohos_builder", "ohos-plan", "--arch", "arm64", "--json"],
+            cwd=ROOT,
+            text=True,
+        )
+        oh_plan = json.loads(out_oh)
+        self.assertEqual(oh_plan["top_layer"], "ohos-oss")
+        self.assertEqual(oh_plan["southbound_layer"], "southbound-oss")
+        self.assertEqual(oh_plan["proprietary_donor_blobs"], 0)
+        self.assertTrue(oh_plan["zero_proprietary_donor_assertion"])
+
+        out = subprocess.check_output(
+            [sys.executable, "-m", "uniohos_builder", "byof-plan", "--device", self.ref_yaml, "--json"],
+            cwd=ROOT,
+            text=True,
+        )
+        plan = json.loads(out)
+        self.assertEqual(plan["mode"], "dry_run")
+        self.assertEqual(plan["remote_blob_downloads"], 0)
+        self.assertEqual(plan["bundled_gpl3_binaries"], 0)
+        self.assertEqual(len(plan["steps"]), 5)
+
+        import tempfile
+        rec_bm = copy.deepcopy(load_recipe(self.ref_yaml))
+        rec_bm["top_layer"] = "hmos-donor"
+        rec_bm["system_patch_mode"] = "bind-mount"
+        rec_bm["unpacker"] = "haucet-readonly"
+        rec_bm["unpacker_subcommands"] = ["online", "unpack", "partition-info"]
+        rec_bm["container_backend"] = "none"
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+            json.dump(rec_bm, fh)
+            tmp_path = fh.name
+        try:
+            out_bm = subprocess.check_output(
+                [sys.executable, "-m", "uniohos_builder", "byof-plan", "--device", tmp_path, "--json"],
+                cwd=ROOT,
+                text=True,
+            )
+            plan_bm = json.loads(out_bm)
+            self.assertEqual(plan_bm["steps"][0]["unpacker"], "haucet-readonly")
+            self.assertIn("haucet unpack", plan_bm["steps"][0]["external_cli_invocation"])
+            self.assertEqual(plan_bm["steps"][0]["bundled_gpl3_binaries"], 0)
+            self.assertIs(plan_bm["steps"][3]["system_img_repack"], False)
+        finally:
+            os.unlink(tmp_path)
+
+        rec_oss = copy.deepcopy(load_recipe(self.ref_yaml))
+        rec_oss["top_layer"] = "ohos-oss"
+        rec_oss["system_patch_mode"] = "bind-mount"
+        rec_oss["unpacker"] = "native"
+        rec_oss["container_backend"] = "none"
+        rec_oss["sidecar"] = {"enabled": False, "services": []}
+        rec_oss["byof_inputs"] = {"zero_remote_blobs": True, "local_partitions": []}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+            json.dump(rec_oss, fh)
+            oss_path = fh.name
+        try:
+            res_oss_byof = subprocess.run(
+                [sys.executable, "-m", "uniohos_builder", "byof-plan", "--device", oss_path, "--json"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_oss_byof.returncode, 0)
+            self.assertIn("ohos-plan", res_oss_byof.stderr)
+        finally:
+            os.unlink(oss_path)
 
     def test_byof_plan_dry_run(self) -> None:
         out = subprocess.check_output(
@@ -148,6 +268,83 @@ class TestUniOhosBuilder(unittest.TestCase):
             self.assertEqual(rc, 0)
             payload = json.loads(buf.getvalue())
             self.assertEqual(payload["proprietary_blobs_bytes"], 0)
+        self.assertEqual(scripts.get("paeonia-ws"), "uniohos_builder.ws:main")
+        ws_mod = importlib.import_module("uniohos_builder.ws")
+        buf_ws = io.StringIO()
+        with contextlib.redirect_stdout(buf_ws):
+            self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
+        ws_cat = json.loads(buf_ws.getvalue())
+        self.assertEqual(ws_cat["chipset_count"], 7)
+        self.assertEqual(ws_cat["device_count"], 10)
+
+    def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
+        out_cat = subprocess.check_output(
+            [sys.executable, "-m", "uniohos_builder", "ws-init", "--list-devices", "--json"],
+            cwd=ROOT,
+            text=True,
+        )
+        cat = json.loads(out_cat)
+        self.assertEqual(cat["chipset_count"], 7)
+        self.assertEqual(cat["device_count"], 10)
+        bky = [d for d in cat["devices"] if d["device"] == "huawei/bky-w20n"][0]
+        self.assertIn("MatePad Air 2024", bky["model"])
+        self.assertIn("Soft Light Edition", bky["model"])
+        self.assertNotIn("MatePad Pro " + "12.2", bky["model"])
+        self.assertIn("柔光版", bky["model_zh"])
+
+        out_opd = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "oneplus/opd2513", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        opd = json.loads(out_opd)
+        self.assertEqual(opd["mode"], "dry_run")
+        self.assertIn("PaeoniaOS/ohos-kernel-drivers", opd["base_repos"])
+        self.assertIn("PaeoniaOS/mesa-ohos", opd["base_repos"])
+        self.assertIn("PaeoniaOS-Devices/qualcomm-common", opd["vendor_common_repos"])
+        self.assertIn("PaeoniaOS-Devices/qualcomm-sm8850-bsp", opd["soc_repos"])
+        self.assertIn("PaeoniaOS-Devices/oneplus-opd2513-overlay", opd["device_repos"])
+        self.assertEqual(len(opd["symlinks"]), 3)
+
+        out_jh = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/jinghu", "--layout", "standard",
+                "--dry-run", "--shell",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        self.assertIn("xiaomi-xring-o1-bsp.git", out_jh)
+        self.assertIn("xiaomi-jinghu-firmware.git", out_jh)
+        self.assertNotIn("ln -sfn", out_jh)
+
+        out_yaml = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device-yaml", self.ref_yaml, "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        yp = json.loads(out_yaml)
+        self.assertEqual(yp["device"], "xiaomi/dijun")
+        self.assertEqual(yp["soc_family"], "xiaomi-xring-o1")
+
+        for bad_dev in ("../evil", "xiaomi/../dijun", "/etc/passwd", "a/b/c"):
+            r_bad = subprocess.run(
+                [sys.executable, "-m", "uniohos_builder", "ws-init", "--device", bad_dev, "--dry-run"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(r_bad.returncode, 0, bad_dev)
 
 
 if __name__ == "__main__":
