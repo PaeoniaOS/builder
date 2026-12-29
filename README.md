@@ -15,7 +15,7 @@ Device recipe validator, Route A and local BYOF planners, EROFS/HMFS tooling, an
 </div>
 
 > [!NOTE]
-> PaeoniaOS brings HarmonyOS and OpenHarmony to non-native hardware and is not a standalone operating system. Repositories hold only open-source code, configs, and documentation; no firmware or prebuilt images are hosted. See [`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md).
+> PaeoniaOS is not a standalone operating system; it provides open-source porting code for HarmonyOS and OpenHarmony with zero hosted firmware ([`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md)).
 
 <p align="center">
   <picture>
@@ -43,7 +43,7 @@ Device recipe validator, Route A and local BYOF planners, EROFS/HMFS tooling, an
 - **`validate-device`**: Validates [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices) YAML manifests against `schemas/device.schema.json`, enforcing `zero_remote_blobs == true`, `zero_neverallow == true`, `bsp_profile`, optional `device_overlay_repo`, and `dtbo_target`.
 - **`open-base-info` / `ohos-plan` (Route A: Open Source)**: **Offline declarative validator and step planner only** (does not compile or pack images). Outputs `paeonia-ohos-open-base-<arch>.erofs` specs (legacy alias `uniohos-open-base-<arch>.erofs`) and a dry-run `southbound-oss` plan for `arm64` or `x86_64` with zero proprietary donor dependency.
 - **`byof-plan` (Route B: Local BYOF)**: **Offline declarative validator and step planner only** (does not compile or pack images). Generates a 5-step `--dry-run` local synthesis plan supporting `system_patch_mode` (`bind-mount`, `repack`, `hybrid`), `container_backend` (`donor-android-container`, `waydroid-lepton-oss`, `none`), and `unpacker` (`native` or user-installed external `haucet-readonly`).
-- **`ws-init` / `paeonia-ws` (compatibility alias)**: Multi-repo workspace initialization is consolidated into [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) (`./paeonia`). `paeonia-ws` remains a compatibility alias covering 9 SoCs and 14 devices (or any `--device-yaml`), defaulting to **public repositories only** (pass `--include-private` to opt into private or uncreated overlay/firmware/common repositories) and `--dry-run` while rejecting `..` traversal.
+- **`ws-init` / `paeonia-ws` (compatibility alias)**: Multi-repo workspace initialization is consolidated into [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) (`./paeonia`). `paeonia-ws` remains a compatibility alias covering 9 SoCs (9 `soc_family` keys) and 13 devices (or any `--device-yaml`), defaulting to **public repositories only** (pass `--include-private` to opt into private or uncreated overlay/firmware/common repositories) and `--dry-run` while rejecting `..` traversal.
 - **External attributions**: Container roadmap references [Waydroid](https://github.com/waydroid/waydroid) (`GPL-3.0-only`), `Lepton`, [Redroid](https://github.com/remote-android/redroid-doc) (`Apache-2.0`), and MIT `hapsigner-rs`. Optional external unpacking credits [`ljlVink/haucet`](https://github.com/ljlVink/haucet) (`GPL-3.0-only`); no `haucet` code or binaries are bundled or redistributed here (see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 - **Flashing and script hygiene**: Board `fstab` and mount scripts live in `PaeoniaOS-Devices/<vendor>-<soc>-bsp/profiles/<vendor>/<codename>/fs/`. Flasher kits write physical partitions first and `super` last (supporting `_a`/`_b` and `--skip-recovery`). Windows `.bat`/`.cmd` scripts must stay pure 7-bit ASCII, no BOM, `CRLF`, no `chcp 65001`, and no quoted `set /p` caret escapes.
 
@@ -52,6 +52,8 @@ Device recipe validator, Route A and local BYOF planners, EROFS/HMFS tooling, an
 ## Quick Start
 
 `ohos-plan` and `byof-plan` are **offline declarative validators and step planners only** (they do not compile or pack images). For multi-repo workspace initialization, use `./paeonia` in [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) (`paeonia-ws` is kept as a compatibility alias and defaults to public repositories only).
+
+CI scope: runs hygiene, `tests/test_builder.py` planner/schema unit tests, and `fs-tools` C suite checks; `hotbind` and image synthesis require local device/firmware inputs.
 
 ```bash
 python3 -m venv .venv
@@ -87,4 +89,4 @@ python3 scripts/check_hygiene.py
 ## License
 
 - [Apache-2.0](LICENSE) (selected `fs-tools/` files carry `MIT` or dual `Apache-2.0 OR (GPL-2.0-only WITH Linux-syscall-note)` SPDX headers). Third-party tool notices in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- Source code and configuration only; no proprietary binaries. Please sign commits with `git commit -s` (DCO 1.1). Unofficial community project; see [`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md) and [`CONTRIBUTING.md`](https://github.com/PaeoniaOS/.github/blob/main/CONTRIBUTING.md).
+Legal & DCO 1.1: [`LEGAL.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.md) | [`CONTRIBUTING.md`](https://github.com/PaeoniaOS/.github/blob/main/CONTRIBUTING.md).

@@ -37,7 +37,7 @@ PUBLIC_SOC_FAMILIES: frozenset[str] = frozenset({
     "hisilicon-charlotte",
 })
 
-# 9 distinct chipsets / 14 active research devices under the standard 2+2 topology.
+# 9 distinct soc_family keys (9 SoCs) / 13 active research devices under the standard 2+2 topology.
 DEVICE_CATALOG: dict[str, dict[str, Any]] = {
     "xiaomi/dijun": {
         "vendor": "xiaomi",
@@ -82,17 +82,6 @@ DEVICE_CATALOG: dict[str, dict[str, Any]] = {
         "soc_name": "charlotte",
         "vendor_common_repo": None,
         "form_factor": "laptop",
-    },
-    "huawei/bky-w20n": {
-        "vendor": "huawei",
-        "codename": "bky-w20n",
-        "model": "Huawei MatePad Air 2024 (Soft Light Edition)",
-        "model_zh": "华为 MatePad Air 2024 柔光版",
-        "soc_family": "hisilicon-charlotte",
-        "soc_vendor": "hisilicon",
-        "soc_name": "charlotte",
-        "vendor_common_repo": None,
-        "form_factor": "tablet",
     },
     "oneplus/opd2513": {
         "vendor": "oneplus",
@@ -736,7 +725,7 @@ def _add_ws_arguments(parser: argparse.ArgumentParser) -> None:
     grp = parser.add_mutually_exclusive_group()
     grp.add_argument("--device", default=None, help="Built-in <vendor>/<codename> (e.g. xiaomi/dijun, huawei/qingyun-l420x)")
     grp.add_argument("--device-yaml", default=None, help="Path to any declarative device.yaml recipe")
-    parser.add_argument("--list-devices", action="store_true", help="List built-in 9-chipset / 14-device 2+2 catalog")
+    parser.add_argument("--list-devices", action="store_true", help="List built-in 9-soc_family (9-SoC) / 13-device 2+2 catalog")
     parser.add_argument("--workspace", default="./paeonia-ws", help="Target workspace directory (default: ./paeonia-ws)")
     parser.add_argument("--ohos-root", default=None, help="OpenHarmony source root for --layout ohos-symlink")
     parser.add_argument("--layout", default="standard", choices=["standard", "ohos-symlink"])

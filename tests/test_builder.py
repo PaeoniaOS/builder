@@ -279,7 +279,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
         self.assertEqual(ws_cat["chipset_count"], 9)
-        self.assertEqual(ws_cat["device_count"], 14)
+        self.assertEqual(ws_cat["device_count"], 13)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
         out_cat = subprocess.check_output(
@@ -289,7 +289,7 @@ class TestUniOhosBuilder(unittest.TestCase):
         )
         cat = json.loads(out_cat)
         self.assertEqual(cat["chipset_count"], 9)
-        self.assertEqual(cat["device_count"], 14)
+        self.assertEqual(cat["device_count"], 13)
         dev_keys = {d["device"] for d in cat["devices"]}
         self.assertIn("xiaomi/violin", dev_keys)
         self.assertIn("apple/snowcastle", dev_keys)
@@ -297,11 +297,6 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertIn("xiaomi/tschick", dev_keys)
         elish = [d for d in cat["devices"] if d["device"] == "xiaomi/elish"][0]
         self.assertEqual(elish["soc_family"], "qualcomm-sm8250")
-        bky = [d for d in cat["devices"] if d["device"] == "huawei/bky-w20n"][0]
-        self.assertIn("MatePad Air 2024", bky["model"])
-        self.assertIn("Soft Light Edition", bky["model"])
-        self.assertNotIn("MatePad Pro " + "12.2", bky["model"])
-        self.assertIn("柔光版", bky["model_zh"])
 
         # Default mode is strictly public repositories only (0 private/uncreated repos)
         out_opd_pub = subprocess.check_output(
