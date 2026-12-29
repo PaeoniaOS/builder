@@ -15,7 +15,7 @@
 </div>
 
 > [!NOTE]
-> PaeoniaOS 并非独立操作系统，只为在非原生硬件上移植 HarmonyOS 与 OpenHarmony 提供开源适配代码与工具。仓库不托管固件或预编译镜像，完整说明见 [`LEGAL.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.zh-CN.md)。
+> PaeoniaOS 并非独立操作系统，仅为 HarmonyOS 与 OpenHarmony 非原生硬件移植提供开源适配代码，不托管固件（[`LEGAL.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.zh-CN.md)）。
 
 <p align="center">
   <picture>
@@ -43,7 +43,7 @@
 - **`validate-device`**：依据 `schemas/device.schema.json` 校验 [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices) 配方，强制检查 `zero_remote_blobs == true`、`zero_neverallow == true`、`bsp_profile`、可选 `device_overlay_repo` 与 `dtbo_target`。
 - **`open-base-info` / `ohos-plan`（路线 A：纯开源）**：**仅作离线声明校验与步骤规划器，不执行真实编译或镜像打包**；生成 `paeonia-ohos-open-base-<arch>.erofs` 规格（兼容旧名 `uniohos-open-base-<arch>.erofs`，支持 `arm64`/`x86_64`）与零闭源供体依赖的 `southbound-oss` 干跑计划。
 - **`byof-plan`（路线 B：本地 BYOF）**：**仅作离线声明校验与步骤规划器，不执行真实编译或镜像打包**；输出 5 步 `--dry-run` 本地合成计划，支持 `system_patch_mode`（`bind-mount`、`repack`、`hybrid`）、`container_backend`（`donor-android-container`、`waydroid-lepton-oss`、`none`）与 `unpacker`（`native` 或用户自装外部 `haucet-readonly`）。
-- **`ws-init` / `paeonia-ws`（兼容别名）**：多仓工作区初始化已收口至旗舰主仓 [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) 的 `./paeonia`，`paeonia-ws` 仅作兼容别名；覆盖 9 个芯片平台（SoC）、14 款机型（或 `--device-yaml`），默认**仅拉取公开仓**（显式传 `--include-private` 才纳入私有或未建仓），默认 `--dry-run` 并拦截 `..` 路径穿越。
+- **`ws-init` / `paeonia-ws`（兼容别名）**：多仓工作区初始化已收口至旗舰主仓 [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) 的 `./paeonia`，`paeonia-ws` 仅作兼容别名；覆盖 9 款芯片（9 个 `soc_family`）、13 款机型（或 `--device-yaml`），默认**仅拉取公开仓**（显式传 `--include-private` 才纳入私有或未建仓），默认 `--dry-run` 并拦截 `..` 路径穿越。
 - **外部工具与参考项目**：开源 Android 容器运行时路线参考 [Waydroid](https://github.com/waydroid/waydroid)（`GPL-3.0-only`）、`Lepton`、[Redroid](https://github.com/remote-android/redroid-doc)（`Apache-2.0`）与 MIT `hapsigner-rs`。可选外部只读拆包工具致谢 [`ljlVink/haucet`](https://github.com/ljlVink/haucet)（`GPL-3.0-only`），本仓不内嵌也不分发其源码或二进制（见 [`THIRD_PARTY_NOTICES.zh-CN.md`](THIRD_PARTY_NOTICES.zh-CN.md)）。
 - **刷写顺序与脚本编码**：板级 `fstab` 与挂载脚本位于 `PaeoniaOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。线刷脚本先刷物理分区、`super` 置末（支持 `_a`/`_b` 与 `--skip-recovery`）。Windows `.bat`/`.cmd` 脚本必须保持纯 7-bit ASCII、无 BOM、`CRLF`、禁 `chcp 65001`、禁引号内 `set /p` `^` 转义。
 
@@ -52,6 +52,8 @@
 ## 快速开始
 
 `ohos-plan` 与 `byof-plan` **仅为离线声明校验与步骤规划器，不执行真实编译或镜像打包**。多仓工作区初始化已收口至 [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) 的 `./paeonia`，`paeonia-ws` 仅作兼容别名且默认仅拉取公开仓。
+
+CI 范围：自动校验仓库卫生、`tests/test_builder.py` 规划与 Schema 单测以及 `fs-tools` C 测试；热挂载与镜像合成需本地设备与固件输入。
 
 ```bash
 python3 -m venv .venv
@@ -87,4 +89,4 @@ python3 scripts/check_hygiene.py
 ## 许可
 
 - [Apache-2.0](LICENSE)（`fs-tools/` 部分文件带 `MIT` 或 `Apache-2.0 OR (GPL-2.0-only WITH Linux-syscall-note)` SPDX 头）。外部工具声明见 [`THIRD_PARTY_NOTICES.zh-CN.md`](THIRD_PARTY_NOTICES.zh-CN.md)。
-- 仅收录开源代码与配置，不含闭源二进制；提交请附带 `git commit -s`（DCO 1.1）。非官方社区项目，详见 [`LEGAL.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.zh-CN.md) 与 [`CONTRIBUTING.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/CONTRIBUTING.zh-CN.md)。
+合规与 DCO 1.1：[`LEGAL.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/LEGAL.zh-CN.md) | [`CONTRIBUTING.zh-CN.md`](https://github.com/PaeoniaOS/.github/blob/main/CONTRIBUTING.zh-CN.md)。
