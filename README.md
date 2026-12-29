@@ -38,7 +38,7 @@
 5. **Storage & Hotbind Tooling (`fs-tools/` & `harness/`)**:
    Single source for generic unified 16-worker EROFS packing rules (`64 KiB` cluster, hot code `>= 64 KiB` uncompressed; `erofs_v2_64k_packer.py`), user-space `HMFS` UAPI `ioctl` headers, and the single-subsystem `MS_BIND` `hotbind_test_harness.sh` (`--dry-run` by default). Device-specific `fstab` and mount scripts live in `PaeoniaOS-Devices/<vendor>-<soc>-bsp/profiles/<vendor>/<codename>/fs/`.
 6. **2+2 Multi-Repo Workspace Checkout & Symlink Planner (`ws-init` / `paeonia-ws`)**:
-   Zero-dependency planner covering 7 chipsets / 10 devices (or any `--device-yaml`), emitting checkout manifests for `PaeoniaOS/{core,builder,gki-sdk,ohos-kernel-drivers,mesa-ohos}`, optional vendor common repos (e.g. `qualcomm-common`), `<soc>-{bsp,kernel}`, and `<device>-{overlay,firmware}`, plus optional OpenHarmony `device/soc`, `device/board`, and `vendor` symlink layouts (`--dry-run` by default; strict path-traversal rejection).
+   Zero-dependency planner covering 9 chipsets / 12 devices (or any `--device-yaml`), emitting checkout manifests for `PaeoniaOS/{core,builder,gki-sdk,ohos-kernel-drivers,mesa-ohos}`, optional vendor common repos (e.g. `qualcomm-common`), `<soc>-{bsp,kernel}`, and `<device>-{overlay,firmware}`, plus optional OpenHarmony `device/soc`, `device/board`, and `vendor` symlink layouts (`--dry-run` by default; strict path-traversal rejection).
 
 ### Dual-Slot & Windows Batch Hygiene Contract
 

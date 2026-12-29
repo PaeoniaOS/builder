@@ -274,8 +274,8 @@ class TestUniOhosBuilder(unittest.TestCase):
         with contextlib.redirect_stdout(buf_ws):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
-        self.assertEqual(ws_cat["chipset_count"], 7)
-        self.assertEqual(ws_cat["device_count"], 10)
+        self.assertEqual(ws_cat["chipset_count"], 9)
+        self.assertEqual(ws_cat["device_count"], 12)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
         out_cat = subprocess.check_output(
@@ -284,8 +284,11 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         cat = json.loads(out_cat)
-        self.assertEqual(cat["chipset_count"], 7)
-        self.assertEqual(cat["device_count"], 10)
+        self.assertEqual(cat["chipset_count"], 9)
+        self.assertEqual(cat["device_count"], 12)
+        dev_keys = {d["device"] for d in cat["devices"]}
+        self.assertIn("apple/snowcastle", dev_keys)
+        self.assertIn("oppo/r11s", dev_keys)
         bky = [d for d in cat["devices"] if d["device"] == "huawei/bky-w20n"][0]
         self.assertIn("MatePad Air 2024", bky["model"])
         self.assertIn("Soft Light Edition", bky["model"])
@@ -309,6 +312,58 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertIn("PaeoniaOS-Devices/qualcomm-sm8850-bsp", opd["soc_repos"])
         self.assertIn("PaeoniaOS-Devices/oneplus-opd2513-overlay", opd["device_repos"])
         self.assertEqual(len(opd["symlinks"]), 3)
+
+        out_sc = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "apple/snowcastle", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        sc = json.loads(out_sc)
+        self.assertEqual(sc["mode"], "dry_run")
+        self.assertEqual(sc["soc_family"], "apple-a9")
+        self.assertEqual(sc["vendor_common_repos"], [])
+        self.assertEqual(
+            sc["soc_repos"],
+            ["PaeoniaOS-Devices/apple-a9-bsp", "PaeoniaOS-Devices/apple-a9-kernel"],
+        )
+        self.assertEqual(
+            sc["device_repos"],
+            ["PaeoniaOS-Devices/apple-snowcastle-overlay", "PaeoniaOS-Devices/apple-snowcastle-firmware"],
+        )
+        self.assertEqual(
+            [s["ohos_rel_path"] for s in sc["symlinks"]],
+            ["device/soc/apple/a9", "device/board/apple/snowcastle", "vendor/apple/snowcastle"],
+        )
+
+        out_r11s = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "oppo/r11s", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        r11s = json.loads(out_r11s)
+        self.assertEqual(r11s["mode"], "dry_run")
+        self.assertEqual(r11s["soc_family"], "qualcomm-sdm660")
+        self.assertEqual(r11s["vendor_common_repos"], ["PaeoniaOS-Devices/qualcomm-common"])
+        self.assertEqual(
+            r11s["soc_repos"],
+            ["PaeoniaOS-Devices/qualcomm-sdm660-bsp", "PaeoniaOS-Devices/qualcomm-sdm660-kernel"],
+        )
+        self.assertEqual(
+            r11s["device_repos"],
+            ["PaeoniaOS-Devices/oppo-r11s-overlay", "PaeoniaOS-Devices/oppo-r11s-firmware"],
+        )
+        self.assertEqual(
+            [s["ohos_rel_path"] for s in r11s["symlinks"]],
+            ["device/soc/qualcomm/sdm660", "device/board/oppo/r11s", "vendor/oppo/r11s"],
+        )
 
         out_jh = subprocess.check_output(
             [
