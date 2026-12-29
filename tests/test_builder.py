@@ -275,7 +275,7 @@ class TestUniOhosBuilder(unittest.TestCase):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
         self.assertEqual(ws_cat["chipset_count"], 9)
-        self.assertEqual(ws_cat["device_count"], 12)
+        self.assertEqual(ws_cat["device_count"], 13)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
         out_cat = subprocess.check_output(
@@ -285,8 +285,9 @@ class TestUniOhosBuilder(unittest.TestCase):
         )
         cat = json.loads(out_cat)
         self.assertEqual(cat["chipset_count"], 9)
-        self.assertEqual(cat["device_count"], 12)
+        self.assertEqual(cat["device_count"], 13)
         dev_keys = {d["device"] for d in cat["devices"]}
+        self.assertIn("xiaomi/violin", dev_keys)
         self.assertIn("apple/snowcastle", dev_keys)
         self.assertIn("oppo/r11s", dev_keys)
         bky = [d for d in cat["devices"] if d["device"] == "huawei/bky-w20n"][0]
@@ -363,6 +364,32 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertEqual(
             [s["ohos_rel_path"] for s in r11s["symlinks"]],
             ["device/soc/qualcomm/sdm660", "device/board/oppo/r11s", "vendor/oppo/r11s"],
+        )
+
+        out_vn = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/violin", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        vn = json.loads(out_vn)
+        self.assertEqual(vn["mode"], "dry_run")
+        self.assertEqual(vn["soc_family"], "xiaomi-xring-o1")
+        self.assertEqual(vn["vendor_common_repos"], [])
+        self.assertEqual(
+            vn["soc_repos"],
+            ["PaeoniaOS-Devices/xiaomi-xring-o1-bsp", "PaeoniaOS-Devices/xiaomi-xring-o1-kernel"],
+        )
+        self.assertEqual(
+            vn["device_repos"],
+            ["PaeoniaOS-Devices/xiaomi-violin-overlay", "PaeoniaOS-Devices/xiaomi-violin-firmware"],
+        )
+        self.assertEqual(
+            [s["ohos_rel_path"] for s in vn["symlinks"]],
+            ["device/soc/xiaomi/xring-o1", "device/board/xiaomi/violin", "vendor/xiaomi/violin"],
         )
 
         out_jh = subprocess.check_output(
