@@ -2,7 +2,7 @@
 
 # OpenHarmony 上游基础补丁与软链构建导引（`ohos-port-patches/`）
 
-本目录作为中立的标准承接目录，供各芯片与机型维护者自主提交**跨芯片通用的 OpenHarmony 上游基础补丁**以及**软链构建辅助脚本**（配合 `paeonia-ws` / `paeonia-builder ws-init --layout ohos-symlink` 使用）。
+本目录作为中立的标准承接目录，供各芯片与机型维护者自主提交**跨芯片通用的 OpenHarmony 上游基础补丁**以及**软链构建辅助脚本**（配合旗舰主仓 `PaeoniaOS/PaeoniaOS` 的 `./paeonia` 使用；`paeonia-ws` / `paeonia-builder ws-init --layout ohos-symlink` 仅作兼容别名）。
 
 ## 1. 建议目录约定
 

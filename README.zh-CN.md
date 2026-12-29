@@ -41,17 +41,21 @@
 <summary>命令契约、外部工具致谢与脚本规范</summary>
 
 - **`validate-device`**：依据 `schemas/device.schema.json` 校验 [`PaeoniaOS/devices`](https://github.com/PaeoniaOS/devices) 配方，强制检查 `zero_remote_blobs == true`、`zero_neverallow == true`、`bsp_profile`、可选 `device_overlay_repo` 与 `dtbo_target`。
-- **`open-base-info` / `ohos-plan`（路线 A：纯开源）**：生成 `paeonia-ohos-open-base-<arch>.erofs` 规格（兼容旧名 `uniohos-open-base-<arch>.erofs`，支持 `arm64`/`x86_64`）与零闭源供体依赖的 `southbound-oss` 干跑计划。
-- **`byof-plan`（路线 B：本地 BYOF）**：输出 5 步 `--dry-run` 本地合成计划，支持 `system_patch_mode`（`bind-mount`、`repack`、`hybrid`）、`container_backend`（`donor-android-container`、`waydroid-lepton-oss`、`none`）与 `unpacker`（`native` 或用户自装外部 `haucet-readonly`）。
-- **`ws-init` / `paeonia-ws`**：规划 10 个芯片平台（SoC）、14 款机型（或 `--device-yaml`）的 2+2 多仓检出与 OpenHarmony `device/soc`、`device/board`、`vendor` 软链结构，默认 `--dry-run` 并拦截 `..` 路径穿越。
-- **外部工具与参考项目**：开源 Android 容器运行时路线参考 `Waydroid 1.6.3`、`Lepton`、`Redroid` 与 MIT `hapsigner-rs`。可选外部只读拆包工具致谢 [`ljlVink/haucet`](https://github.com/ljlVink/haucet)（`GPL-3.0-only`），本仓不内嵌也不分发其源码或二进制（见 [`THIRD_PARTY_NOTICES.zh-CN.md`](THIRD_PARTY_NOTICES.zh-CN.md)）。
+- **`open-base-info` / `ohos-plan`（路线 A：纯开源）**：**仅作离线声明校验与步骤规划器，不执行真实编译或镜像打包**；生成 `paeonia-ohos-open-base-<arch>.erofs` 规格（兼容旧名 `uniohos-open-base-<arch>.erofs`，支持 `arm64`/`x86_64`）与零闭源供体依赖的 `southbound-oss` 干跑计划。
+- **`byof-plan`（路线 B：本地 BYOF）**：**仅作离线声明校验与步骤规划器，不执行真实编译或镜像打包**；输出 5 步 `--dry-run` 本地合成计划，支持 `system_patch_mode`（`bind-mount`、`repack`、`hybrid`）、`container_backend`（`donor-android-container`、`waydroid-lepton-oss`、`none`）与 `unpacker`（`native` 或用户自装外部 `haucet-readonly`）。
+- **`ws-init` / `paeonia-ws`（兼容别名）**：多仓工作区初始化已收口至旗舰主仓 [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) 的 `./paeonia`，`paeonia-ws` 仅作兼容别名；覆盖 9 个芯片平台（SoC）、14 款机型（或 `--device-yaml`），默认**仅拉取公开仓**（显式传 `--include-private` 才纳入私有或未建仓），默认 `--dry-run` 并拦截 `..` 路径穿越。
+- **外部工具与参考项目**：开源 Android 容器运行时路线参考 [Waydroid](https://github.com/waydroid/waydroid)（`GPL-3.0-only`）、`Lepton`、[Redroid](https://github.com/remote-android/redroid-doc)（`Apache-2.0`）与 MIT `hapsigner-rs`。可选外部只读拆包工具致谢 [`ljlVink/haucet`](https://github.com/ljlVink/haucet)（`GPL-3.0-only`），本仓不内嵌也不分发其源码或二进制（见 [`THIRD_PARTY_NOTICES.zh-CN.md`](THIRD_PARTY_NOTICES.zh-CN.md)）。
 - **刷写顺序与脚本编码**：板级 `fstab` 与挂载脚本位于 `PaeoniaOS-Devices/<厂商>-<芯片>-bsp/profiles/<厂商>/<代号>/fs/`。线刷脚本先刷物理分区、`super` 置末（支持 `_a`/`_b` 与 `--skip-recovery`）。Windows `.bat`/`.cmd` 脚本必须保持纯 7-bit ASCII、无 BOM、`CRLF`、禁 `chcp 65001`、禁引号内 `set /p` `^` 转义。
 
 </details>
 
 ## 快速开始
 
+`ohos-plan` 与 `byof-plan` **仅为离线声明校验与步骤规划器，不执行真实编译或镜像打包**。多仓工作区初始化已收口至 [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) 的 `./paeonia`，`paeonia-ws` 仅作兼容别名且默认仅拉取公开仓。
+
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e .
 
 paeonia-builder validate-device examples/dijun-reference.yaml
@@ -59,12 +63,21 @@ paeonia-builder open-base-info --arch arm64
 paeonia-builder ohos-plan --arch arm64 --dry-run
 paeonia-builder byof-plan --device examples/dijun-reference.yaml --dry-run
 paeonia-ws --list-devices
-paeonia-builder ws-init --device oneplus/opd2513 --layout ohos-symlink --dry-run
+paeonia-builder ws-init --device xiaomi/dijun --layout ohos-symlink --dry-run
+# 仅在具备对应私有仓访问权限时才显式追加 --include-private
 
-# 兼容别名 `uniohos-builder` 与 `python3 -m uniohos_builder` 仍可用
+sh harness/hotbind_test_harness.sh --dry-run
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s fs-tools/tests -v
 python3 scripts/check_hygiene.py
 ```
+
+## 参考资料与致谢
+
+- [OpenHarmony](https://www.openharmony.cn/)（`Apache-2.0`）、[Linux EROFS](https://docs.kernel.org/filesystems/erofs.html)（`GPL-2.0-only`）与 [`erofs-utils`](https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git)（`GPL-2.0-or-later` / `Apache-2.0`）。
+- [Waydroid](https://github.com/waydroid/waydroid)（`GPL-3.0-only`）与 [Redroid](https://github.com/remote-android/redroid-doc)（`Apache-2.0`）：开源容器架构参考。
+- [`ljlVink/haucet`](https://github.com/ljlVink/haucet)（`GPL-3.0-only`）：可选外部用户自装只读拆包工具（不随仓分发）。
+- [LLVM / Clang](https://llvm.org/)（`Apache-2.0 WITH LLVM-exception`）与 [SPDX License List](https://spdx.org/licenses/)。
 
 ## 相关仓库
 

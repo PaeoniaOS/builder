@@ -12,8 +12,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-REPO = Path(__file__).resolve().parents[3]
-PATCHER = REPO / "bsp/fs-v2/tools/patch_storage_2x_fix.py"
+PATCHER = Path(__file__).resolve().parents[1] / "tools/patch_storage_2x_fix.py"
 
 
 def get_round_size_scheme_y(raw_bytes: int) -> int:

@@ -13,6 +13,6 @@
 
 ## 2. 远期开源容器与签名工具参考
 
-- **Waydroid（`1.6.3`）**（`GPL-3.0-only`，仅作远期架构参考，不捆绑进 `PaeoniaOS/builder`）。
-- **Lepton 与 Redroid**（预留 `container-oss` 接口槽的远期开源容器参考路线）。
+- **[Waydroid](https://github.com/waydroid/waydroid)（`1.6.3`）**（`GPL-3.0-only`，仅作远期架构参考，不捆绑进 `PaeoniaOS/builder`）。
+- **`Lepton` 与 [Redroid](https://github.com/remote-android/redroid-doc)**（`Apache-2.0`，预留 `container-oss` 接口槽的远期开源容器参考路线）。
 - **`hapsigner-rs`**（`MIT`，纯开源 OpenHarmony 工作流参考签名工具链方向）。

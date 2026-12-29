@@ -2,7 +2,7 @@
 
 # OpenHarmony Port Patches & Symlink Helpers (`ohos-port-patches/`)
 
-This directory is reserved as a neutral staging area for chip and board maintainers to independently contribute **cross-chip OpenHarmony upstream base patches** and **symlink-mode build helper scripts** (complementing `paeonia-ws` / `paeonia-builder ws-init --layout ohos-symlink`).
+This directory is reserved as a neutral staging area for chip and board maintainers to independently contribute **cross-chip OpenHarmony upstream base patches** and **symlink-mode build helper scripts** (complementing `PaeoniaOS/PaeoniaOS` `./paeonia`; `paeonia-ws` / `paeonia-builder ws-init --layout ohos-symlink` remains a compatibility alias).
 
 ## 1. Intended Directory Convention
 

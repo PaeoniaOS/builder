@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: Apache-2.0
-"""Zero-dependency 2+2 multi-repo workspace checkout & OHOS symlink planner (paeonia-ws / ws-init)."""
+"""Zero-dependency 2+2 multi-repo workspace checkout & OHOS symlink planner (compat alias).
+
+Multi-repo workspace initialization is consolidated into the flagship portal repo
+`PaeoniaOS/PaeoniaOS` (`./paeonia`); `paeonia-ws` / `ws-init` remains a compatibility alias.
+Defaults strictly to public repositories only; pass `--include-private` to include private repos.
+"""
 
 from __future__ import annotations
 
@@ -26,7 +31,13 @@ BASE_REPO_NAMES: tuple[str, ...] = (
     "mesa-ohos",
 )
 
-# 10 distinct chipsets / 14 active research devices under the standard 2+2 topology.
+# SoC families with published public BSP & kernel repositories on GitHub.
+PUBLIC_SOC_FAMILIES: frozenset[str] = frozenset({
+    "xiaomi-xring-o1",
+    "hisilicon-charlotte",
+})
+
+# 9 distinct chipsets / 14 active research devices under the standard 2+2 topology.
 DEVICE_CATALOG: dict[str, dict[str, Any]] = {
     "xiaomi/dijun": {
         "vendor": "xiaomi",
@@ -132,9 +143,9 @@ DEVICE_CATALOG: dict[str, dict[str, Any]] = {
         "codename": "elish",
         "model": "Xiaomi Pad 5 Pro (Wi-Fi)",
         "model_zh": "小米平板 5 Pro (Wi-Fi)",
-        "soc_family": "qualcomm-sm8250-ac",
+        "soc_family": "qualcomm-sm8250",
         "soc_vendor": "qualcomm",
-        "soc_name": "sm8250-ac",
+        "soc_name": "sm8250",
         "vendor_common_repo": "qualcomm-common",
         "form_factor": "tablet",
     },
@@ -421,6 +432,7 @@ def build_ws_plan(
     devices_org: str = "PaeoniaOS-Devices",
     remote_base: str = "https://github.com",
     branch: str | None = None,
+    include_private: bool = False,
     dry_run: bool = True,
 ) -> dict[str, Any]:
     if bool(device) == bool(device_yaml):
@@ -441,16 +453,27 @@ def build_ws_plan(
         spec = _resolve_spec_from_yaml(device_yaml, devices_org)
 
     repos: list[dict[str, Any]] = []
+    skipped_private_repos: list[dict[str, str]] = []
+    soc_is_public = spec["soc_family"] in PUBLIC_SOC_FAMILIES
 
-    def add_repo(tier: str, r_org: str, r_name: str, rel_dest: str) -> dict[str, Any]:
+    def add_repo(tier: str, r_org: str, r_name: str, rel_dest: str, *, is_public: bool) -> dict[str, Any] | None:
         safe_org = _validate_ident(r_org, "repo_org")
         safe_name = _validate_repo_name(r_name, f"repo_name({r_org}/{r_name})")
         safe_slug = _validate_repo_name(f"{safe_org}/{safe_name}", "repo_slug")
+        if not is_public and not include_private:
+            skipped_private_repos.append({
+                "tier": tier,
+                "slug": safe_slug,
+                "visibility": "private",
+                "reason": "private_or_uncreated_repo_pass_include_private",
+            })
+            return None
         safe_rel = _validate_rel_path(rel_dest, f"repo_dest({safe_slug})")
         dest_abs = ws_root / Path(*safe_rel.split("/"))
         _ensure_within_root(ws_root, dest_abs, f"clone destination {safe_rel}")
         rec: dict[str, Any] = {
             "tier": tier,
+            "visibility": "public" if is_public else "private",
             "slug": safe_slug,
             "org": safe_org,
             "repo": safe_name,
@@ -464,25 +487,36 @@ def build_ws_plan(
         return rec
 
     for name in BASE_REPO_NAMES:
-        add_repo("platform-base", org, name, f"platform/{name}")
+        add_repo("platform-base", org, name, f"platform/{name}", is_public=True)
 
     vc = spec["vendor_common"]
     if vc is not None:
-        add_repo("vendor-common", vc[0], vc[1], f"devices/{vc[1]}")
+        add_repo("vendor-common", vc[0], vc[1], f"devices/{vc[1]}", is_public=False)
 
-    bsp_rec = add_repo("soc-bsp", spec["soc_bsp"][0], spec["soc_bsp"][1], f"devices/{spec['soc_bsp'][1]}")
-    add_repo("soc-kernel", spec["soc_kernel"][0], spec["soc_kernel"][1], f"devices/{spec['soc_kernel'][1]}")
-    ovl_rec = add_repo("device-overlay", spec["device_overlay"][0], spec["device_overlay"][1], f"devices/{spec['device_overlay'][1]}")
-    fw_rec = add_repo("device-firmware", spec["device_firmware"][0], spec["device_firmware"][1], f"devices/{spec['device_firmware'][1]}")
+    bsp_rec = add_repo("soc-bsp", spec["soc_bsp"][0], spec["soc_bsp"][1], f"devices/{spec['soc_bsp'][1]}", is_public=soc_is_public)
+    add_repo("soc-kernel", spec["soc_kernel"][0], spec["soc_kernel"][1], f"devices/{spec['soc_kernel'][1]}", is_public=soc_is_public)
+    ovl_rec = add_repo("device-overlay", spec["device_overlay"][0], spec["device_overlay"][1], f"devices/{spec['device_overlay'][1]}", is_public=False)
+    fw_rec = add_repo("device-firmware", spec["device_firmware"][0], spec["device_firmware"][1], f"devices/{spec['device_firmware'][1]}", is_public=False)
 
     symlinks: list[dict[str, str]] = []
+    skipped_private_symlinks: list[dict[str, str]] = []
     if layout == "ohos-symlink":
         link_specs = (
-            ("device-soc", f"device/soc/{spec['soc_vendor']}/{spec['soc_name']}", bsp_rec["abs_path"], bsp_rec["slug"]),
-            ("device-board", f"device/board/{spec['vendor']}/{spec['codename']}", ovl_rec["abs_path"], ovl_rec["slug"]),
-            ("vendor", f"vendor/{spec['vendor']}/{spec['codename']}", fw_rec["abs_path"], fw_rec["slug"]),
+            ("device-soc", f"device/soc/{spec['soc_vendor']}/{spec['soc_name']}", bsp_rec, f"{spec['soc_bsp'][0]}/{spec['soc_bsp'][1]}"),
+            ("device-board", f"device/board/{spec['vendor']}/{spec['codename']}", ovl_rec, f"{spec['device_overlay'][0]}/{spec['device_overlay'][1]}"),
+            ("vendor", f"vendor/{spec['vendor']}/{spec['codename']}", fw_rec, f"{spec['device_firmware'][0]}/{spec['device_firmware'][1]}"),
         )
-        for role, rel_link, target_abs, source_slug in link_specs:
+        for role, rel_link, rec_opt, fallback_slug in link_specs:
+            if rec_opt is None:
+                skipped_private_symlinks.append({
+                    "role": role,
+                    "ohos_rel_path": rel_link,
+                    "source_repo": fallback_slug,
+                    "reason": "source_repo_skipped_private",
+                })
+                continue
+            target_abs = rec_opt["abs_path"]
+            source_slug = rec_opt["slug"]
             safe_link = _validate_rel_path(rel_link, f"symlink({role})")
             link_abs = ohos_path / Path(*safe_link.split("/"))
             _ensure_within_root(ohos_path, link_abs, f"symlink destination {safe_link}")
@@ -498,6 +532,9 @@ def build_ws_plan(
     return {
         "schema": "paeonia-ws-plan/v1",
         "mode": "dry_run" if dry_run else "execute",
+        "primary_entrypoint": "PaeoniaOS/PaeoniaOS ./paeonia",
+        "compat_alias": True,
+        "include_private": bool(include_private),
         "layout": layout,
         "source": spec["source"],
         "device": spec["device_key"],
@@ -511,7 +548,9 @@ def build_ws_plan(
         "soc_repos": [r["slug"] for r in repos if r["tier"] in ("soc-bsp", "soc-kernel")],
         "device_repos": [r["slug"] for r in repos if r["tier"] in ("device-overlay", "device-firmware")],
         "repos": repos,
+        "skipped_private_repos": skipped_private_repos,
         "symlinks": symlinks,
+        "skipped_private_symlinks": skipped_private_symlinks,
     }
 
 
@@ -542,6 +581,11 @@ def render_shell_plan(plan: dict[str, Any]) -> str:
             f"{clone_cmd}; "
             f"fi"
         )
+    if plan.get("skipped_private_repos"):
+        lines.append("")
+        lines.append("# Skipped private/uncreated repositories (pass --include-private to clone):")
+        for sp in plan["skipped_private_repos"]:
+            lines.append(f"#   [{sp['tier']}] {sp['slug']}")
     if plan["symlinks"]:
         lines.append("")
         lines.append("# OpenHarmony source tree symlinks")
@@ -583,6 +627,11 @@ def execute_ws_plan(plan: dict[str, Any]) -> list[str]:
             raise RuntimeError(f"git clone failed for {r['slug']}: {res.stderr.strip()}")
         actions.append(f"CLONED {r['slug']} -> {dest}")
 
+    if plan.get("skipped_private_repos"):
+        lines.append("")
+        lines.append("# Skipped private/uncreated repositories (pass --include-private to clone):")
+        for sp in plan["skipped_private_repos"]:
+            lines.append(f"#   [{sp['tier']}] {sp['slug']}")
     if plan["symlinks"]:
         ohos_root = Path(plan["ohos_root"])
         ohos_root.mkdir(parents=True, exist_ok=True)
@@ -644,6 +693,7 @@ def cmd_ws_init(args: argparse.Namespace) -> int:
             devices_org=args.devices_org,
             remote_base=args.remote_base,
             branch=args.branch,
+            include_private=bool(args.include_private),
             dry_run=not bool(args.execute),
         )
     except (ValueError, OSError) as exc:
@@ -666,10 +716,14 @@ def cmd_ws_init(args: argparse.Namespace) -> int:
     else:
         print(
             f"WS_INIT={plan['mode'].upper()} device={plan['device']} soc={plan['soc_family']} "
-            f"layout={plan['layout']} repos={len(plan['repos'])} symlinks={len(plan['symlinks'])}"
+            f"layout={plan['layout']} repos={len(plan['repos'])} "
+            f"skipped_private={len(plan['skipped_private_repos'])} symlinks={len(plan['symlinks'])}"
         )
+        print("Note: multi-repo workspace init is consolidated into PaeoniaOS/PaeoniaOS ./paeonia (paeonia-ws is a compatibility alias).")
         for r in plan["repos"]:
             print(f"  [{r['tier']}] {r['slug']} -> {r['rel_path']}")
+        for sp in plan["skipped_private_repos"]:
+            print(f"  [SKIP:private] {sp['slug']} (pass --include-private to include)")
         for s in plan["symlinks"]:
             print(f"  [symlink:{s['role']}] {s['ohos_rel_path']} -> {s['target_path']}")
         if "actions" in plan:
@@ -680,9 +734,9 @@ def cmd_ws_init(args: argparse.Namespace) -> int:
 
 def _add_ws_arguments(parser: argparse.ArgumentParser) -> None:
     grp = parser.add_mutually_exclusive_group()
-    grp.add_argument("--device", default=None, help="Built-in <vendor>/<codename> (e.g. xiaomi/dijun, oneplus/opd2513)")
+    grp.add_argument("--device", default=None, help="Built-in <vendor>/<codename> (e.g. xiaomi/dijun, huawei/qingyun-l420x)")
     grp.add_argument("--device-yaml", default=None, help="Path to any declarative device.yaml recipe")
-    parser.add_argument("--list-devices", action="store_true", help="List built-in 10-chipset / 14-device 2+2 catalog")
+    parser.add_argument("--list-devices", action="store_true", help="List built-in 9-chipset / 14-device 2+2 catalog")
     parser.add_argument("--workspace", default="./paeonia-ws", help="Target workspace directory (default: ./paeonia-ws)")
     parser.add_argument("--ohos-root", default=None, help="OpenHarmony source root for --layout ohos-symlink")
     parser.add_argument("--layout", default="standard", choices=["standard", "ohos-symlink"])
@@ -690,6 +744,12 @@ def _add_ws_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--devices-org", default="PaeoniaOS-Devices", help="Devices organization name")
     parser.add_argument("--remote-base", default="https://github.com", help="Git remote base URL or local bare root")
     parser.add_argument("--branch", default=None, help="Optional git branch to clone")
+    parser.add_argument(
+        "--include-private",
+        action="store_true",
+        default=False,
+        help="Include private or uncreated overlay/firmware/common repositories (default: public repos only)",
+    )
     mode_grp = parser.add_mutually_exclusive_group()
     mode_grp.add_argument("--dry-run", action="store_true", default=False, help="Print plan without cloning/linking (default)")
     mode_grp.add_argument("--execute", action="store_true", default=False, help="Actually run git clone and create symlinks")
@@ -700,7 +760,10 @@ def _add_ws_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def register_ws_subcommand(subparsers: Any) -> argparse.ArgumentParser:
-    p_ws = subparsers.add_parser("ws-init", help="Plan or assemble a 2+2 multi-repo PaeoniaOS workspace")
+    p_ws = subparsers.add_parser(
+        "ws-init",
+        help="Compatibility alias for PaeoniaOS/PaeoniaOS ./paeonia (defaults to public repos only)",
+    )
     _add_ws_arguments(p_ws)
     return p_ws
 
@@ -708,7 +771,7 @@ def register_ws_subcommand(subparsers: Any) -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="paeonia-ws",
-        description="Zero-dependency 2+2 multi-repo workspace checkout & OHOS symlink planner (PaeoniaOS)",
+        description="Compatibility alias for PaeoniaOS/PaeoniaOS ./paeonia workspace planner (defaults to public repos only)",
     )
     _add_ws_arguments(ap)
     args = ap.parse_args(argv)
