@@ -278,8 +278,8 @@ class TestUniOhosBuilder(unittest.TestCase):
         with contextlib.redirect_stdout(buf_ws):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
-        self.assertEqual(ws_cat["chipset_count"], 9)
-        self.assertEqual(ws_cat["device_count"], 13)
+        self.assertEqual(ws_cat["chipset_count"], 10)
+        self.assertEqual(ws_cat["device_count"], 14)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
         out_cat = subprocess.check_output(
@@ -288,13 +288,17 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         cat = json.loads(out_cat)
-        self.assertEqual(cat["chipset_count"], 9)
-        self.assertEqual(cat["device_count"], 13)
+        self.assertEqual(cat["chipset_count"], 10)
+        self.assertEqual(cat["device_count"], 14)
         dev_keys = {d["device"] for d in cat["devices"]}
         self.assertIn("xiaomi/violin", dev_keys)
         self.assertIn("apple/snowcastle", dev_keys)
         self.assertIn("oppo/r11s", dev_keys)
         self.assertIn("xiaomi/tschick", dev_keys)
+        self.assertIn("xiaomi/dada", dev_keys)
+        dada = [d for d in cat["devices"] if d["device"] == "xiaomi/dada"][0]
+        self.assertEqual(dada["soc_family"], "qualcomm-sm8750")
+        self.assertEqual(dada["vendor_common_repo"], "qualcomm-common")
         elish = [d for d in cat["devices"] if d["device"] == "xiaomi/elish"][0]
         self.assertEqual(elish["soc_family"], "qualcomm-sm8250")
 
@@ -456,6 +460,50 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertEqual(
             [s["ohos_rel_path"] for s in ts["symlinks"]],
             ["device/soc/mediatek/mt5895", "device/board/xiaomi/tschick", "vendor/xiaomi/tschick"],
+        )
+
+        # Default public-only mode skips all 5 private repos for xiaomi/dada
+        out_dada_pub = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/dada", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        dada_pub = json.loads(out_dada_pub)
+        self.assertFalse(dada_pub["include_private"])
+        self.assertEqual(dada_pub["vendor_common_repos"], [])
+        self.assertEqual(dada_pub["soc_repos"], [])
+        self.assertEqual(dada_pub["device_repos"], [])
+        self.assertEqual(dada_pub["symlinks"], [])
+        self.assertEqual(len(dada_pub["skipped_private_repos"]), 5)
+
+        out_dada = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/dada", "--layout", "ohos-symlink",
+                "--include-private", "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        dada_plan = json.loads(out_dada)
+        self.assertEqual(dada_plan["mode"], "dry_run")
+        self.assertEqual(dada_plan["soc_family"], "qualcomm-sm8750")
+        self.assertEqual(dada_plan["vendor_common_repos"], ["PaeoniaOS-Devices/qualcomm-common"])
+        self.assertEqual(
+            dada_plan["soc_repos"],
+            ["PaeoniaOS-Devices/qualcomm-sm8750-bsp", "PaeoniaOS-Devices/qualcomm-sm8750-kernel"],
+        )
+        self.assertEqual(
+            dada_plan["device_repos"],
+            ["PaeoniaOS-Devices/xiaomi-dada-overlay", "PaeoniaOS-Devices/xiaomi-dada-firmware"],
+        )
+        self.assertEqual(
+            [s["ohos_rel_path"] for s in dada_plan["symlinks"]],
+            ["device/soc/qualcomm/sm8750", "device/board/xiaomi/dada", "vendor/xiaomi/dada"],
         )
 
         tv_rec = copy.deepcopy(load_recipe(self.ref_yaml))
