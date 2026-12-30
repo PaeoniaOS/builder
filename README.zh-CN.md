@@ -53,7 +53,7 @@
 
 `ohos-plan` 与 `byof-plan` **仅为离线声明校验与步骤规划器，不执行真实编译或镜像打包**。多仓工作区初始化已收口至 [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) 的 `./paeonia`，`paeonia-ws` 仅作兼容别名且默认仅拉取公开仓。
 
-CI 范围：自动校验仓库卫生、`tests/test_builder.py` 规划与 Schema 单测以及 `fs-tools` C 测试；热挂载与镜像合成需本地设备与固件输入。
+CI 范围：自动校验仓库卫生、`pyproject.toml` 入口、`tests/test_builder.py` 规划与 Schema 单测、`harness --dry-run`、`fs-tools` Python 语法与单测及 `fs-tools` C 测试；镜像合成、真实 EROFS 重打包、`hotbind` 执行与本地设备/固件输入不在 CI 验证。
 
 ```bash
 python3 -m venv .venv

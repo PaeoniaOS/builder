@@ -1,3 +1,6 @@
+# CI Scope — Verifies: hygiene, pyproject.toml entrypoints, tests/test_builder.py planner/schema unit tests, harness --dry-run, fs-tools Python syntax/unit tests, and fs-tools C suite checks.
+# CI Scope — Does NOT verify: image synthesis, real EROFS repacking, hotbind execution, or local device/firmware inputs.
+
 name: PaeoniaOS/builder CLI Tests & Hygiene Gate
 
 on:

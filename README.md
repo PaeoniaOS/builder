@@ -53,7 +53,7 @@ Device recipe validator, Route A and local BYOF planners, EROFS/HMFS tooling, an
 
 `ohos-plan` and `byof-plan` are **offline declarative validators and step planners only** (they do not compile or pack images). For multi-repo workspace initialization, use `./paeonia` in [`PaeoniaOS/PaeoniaOS`](https://github.com/PaeoniaOS/PaeoniaOS) (`paeonia-ws` is kept as a compatibility alias and defaults to public repositories only).
 
-CI scope: runs hygiene, `tests/test_builder.py` planner/schema unit tests, and `fs-tools` C suite checks; `hotbind` and image synthesis require local device/firmware inputs.
+CI scope: runs hygiene, `pyproject.toml` entrypoints, `tests/test_builder.py` planner/schema unit tests, `harness --dry-run`, `fs-tools` Python syntax/unit tests, and `fs-tools` C suite checks; image synthesis, real EROFS repacking, `hotbind` execution, and local device/firmware inputs are not verified in CI.
 
 ```bash
 python3 -m venv .venv
