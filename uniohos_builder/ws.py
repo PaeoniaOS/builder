@@ -37,7 +37,7 @@ PUBLIC_SOC_FAMILIES: frozenset[str] = frozenset({
     "hisilicon-charlotte",
 })
 
-# 10 distinct soc_family keys (10 SoCs) / 14 active research devices under the standard 2+2 topology.
+# 11 distinct soc_family keys (11 SoCs) / 15 active research devices under the standard 2+2 topology.
 DEVICE_CATALOG: dict[str, dict[str, Any]] = {
     "xiaomi/dijun": {
         "vendor": "xiaomi",
@@ -191,6 +191,17 @@ DEVICE_CATALOG: dict[str, dict[str, Any]] = {
         "soc_vendor": "qualcomm",
         "soc_name": "sm8750",
         "vendor_common_repo": "qualcomm-common",
+        "form_factor": "phone",
+    },
+    "xiaomi/chopin": {
+        "vendor": "xiaomi",
+        "codename": "chopin",
+        "model": "Redmi Note 10 Pro 5G",
+        "model_zh": "红米 Note 10 Pro 5G",
+        "soc_family": "mediatek-mt6891",
+        "soc_vendor": "mediatek",
+        "soc_name": "mt6891",
+        "vendor_common_repo": None,
         "form_factor": "phone",
     },
 }

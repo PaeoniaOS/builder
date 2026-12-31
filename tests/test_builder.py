@@ -278,8 +278,8 @@ class TestUniOhosBuilder(unittest.TestCase):
         with contextlib.redirect_stdout(buf_ws):
             self.assertEqual(ws_mod.main(["--list-devices", "--json"]), 0)
         ws_cat = json.loads(buf_ws.getvalue())
-        self.assertEqual(ws_cat["chipset_count"], 10)
-        self.assertEqual(ws_cat["device_count"], 14)
+        self.assertEqual(ws_cat["chipset_count"], 11)
+        self.assertEqual(ws_cat["device_count"], 15)
 
     def test_ws_init_catalog_layouts_yaml_and_traversal_guard(self) -> None:
         out_cat = subprocess.check_output(
@@ -288,17 +288,21 @@ class TestUniOhosBuilder(unittest.TestCase):
             text=True,
         )
         cat = json.loads(out_cat)
-        self.assertEqual(cat["chipset_count"], 10)
-        self.assertEqual(cat["device_count"], 14)
+        self.assertEqual(cat["chipset_count"], 11)
+        self.assertEqual(cat["device_count"], 15)
         dev_keys = {d["device"] for d in cat["devices"]}
         self.assertIn("xiaomi/violin", dev_keys)
         self.assertIn("apple/snowcastle", dev_keys)
         self.assertIn("oppo/r11s", dev_keys)
         self.assertIn("xiaomi/tschick", dev_keys)
         self.assertIn("xiaomi/dada", dev_keys)
+        self.assertIn("xiaomi/chopin", dev_keys)
         dada = [d for d in cat["devices"] if d["device"] == "xiaomi/dada"][0]
         self.assertEqual(dada["soc_family"], "qualcomm-sm8750")
         self.assertEqual(dada["vendor_common_repo"], "qualcomm-common")
+        chopin = [d for d in cat["devices"] if d["device"] == "xiaomi/chopin"][0]
+        self.assertEqual(chopin["soc_family"], "mediatek-mt6891")
+        self.assertIsNone(chopin["vendor_common_repo"])
         elish = [d for d in cat["devices"] if d["device"] == "xiaomi/elish"][0]
         self.assertEqual(elish["soc_family"], "qualcomm-sm8250")
 
@@ -504,6 +508,50 @@ class TestUniOhosBuilder(unittest.TestCase):
         self.assertEqual(
             [s["ohos_rel_path"] for s in dada_plan["symlinks"]],
             ["device/soc/qualcomm/sm8750", "device/board/xiaomi/dada", "vendor/xiaomi/dada"],
+        )
+
+        # Default public-only mode skips all 4 private repos for xiaomi/chopin (no mediatek-common)
+        out_chopin_pub = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/chopin", "--layout", "ohos-symlink",
+                "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        chopin_pub = json.loads(out_chopin_pub)
+        self.assertFalse(chopin_pub["include_private"])
+        self.assertEqual(chopin_pub["vendor_common_repos"], [])
+        self.assertEqual(chopin_pub["soc_repos"], [])
+        self.assertEqual(chopin_pub["device_repos"], [])
+        self.assertEqual(chopin_pub["symlinks"], [])
+        self.assertEqual(len(chopin_pub["skipped_private_repos"]), 4)
+
+        out_chopin = subprocess.check_output(
+            [
+                sys.executable, "-m", "uniohos_builder", "ws-init",
+                "--device", "xiaomi/chopin", "--layout", "ohos-symlink",
+                "--include-private", "--dry-run", "--json",
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+        chopin_plan = json.loads(out_chopin)
+        self.assertEqual(chopin_plan["mode"], "dry_run")
+        self.assertEqual(chopin_plan["soc_family"], "mediatek-mt6891")
+        self.assertEqual(chopin_plan["vendor_common_repos"], [])
+        self.assertEqual(
+            chopin_plan["soc_repos"],
+            ["PaeoniaOS-Devices/mediatek-mt6891-bsp", "PaeoniaOS-Devices/mediatek-mt6891-kernel"],
+        )
+        self.assertEqual(
+            chopin_plan["device_repos"],
+            ["PaeoniaOS-Devices/xiaomi-chopin-overlay", "PaeoniaOS-Devices/xiaomi-chopin-firmware"],
+        )
+        self.assertEqual(
+            [s["ohos_rel_path"] for s in chopin_plan["symlinks"]],
+            ["device/soc/mediatek/mt6891", "device/board/xiaomi/chopin", "vendor/xiaomi/chopin"],
         )
 
         tv_rec = copy.deepcopy(load_recipe(self.ref_yaml))
