@@ -29,13 +29,13 @@ Device recipe validator, Route A and local BYOF planners, EROFS/HMFS tooling, an
 
 | Path | Role |
 | :--- | :--- |
-| [`uniohos_builder/`](uniohos_builder/) | Stdlib-only Python CLI implementing recipe validation, Route A/B planning, and multi-repo workspace layout. |
-| [`ohos-port-patches/`](ohos-port-patches/) | Staging area and submission notes for shared OpenHarmony upstream base patches. |
+| [`uniohos_builder/`](uniohos_builder/) | Stdlib-only Python CLI for recipe checks, Route A/B plans, and workspaces. |
+| [`ohos-port-patches/`](ohos-port-patches/) | Staging area and notes for shared OpenHarmony upstream base patches. |
 | [`schemas/device.schema.json`](schemas/device.schema.json) | JSON Schema `draft/2020-12` contract for `PaeoniaOS/devices` manifests. |
 | [`examples/`](examples/) | Reference device manifest (`dijun-reference.yaml`) for local testing. |
-| [`fs-tools/`](fs-tools/) | 16-worker EROFS packer (`64 KiB` cluster, hot code kept uncompressed), `HMFS` headers, and C helpers. |
-| [`harness/`](harness/) | Single-subsystem `MS_BIND` hot-mount debugging tool defaulting strictly to `--dry-run`. |
-| [`tests/`](tests/) | Unit test suite (`test_builder.py`, `test_catalog_ssot.py`); repo hygiene is enforced by `PaeoniaOS/.github`. |
+| [`fs-tools/`](fs-tools/) | 16-worker EROFS packer (`64 KiB` cluster), `HMFS` headers, and C helpers. |
+| [`harness/`](harness/) | Single-subsystem `MS_BIND` hot-mount debugger defaulting to `--dry-run`. |
+| [`tests/`](tests/) | Unit tests (`test_builder.py`, `test_catalog_ssot.py`); hygiene in `.github`. |
 
 <details>
 <summary>CLI contracts, container references, and external tools</summary>

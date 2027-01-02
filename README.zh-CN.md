@@ -35,7 +35,7 @@
 | [`examples/`](examples/) | 供本地联调与自检使用的参考配方 `dijun-reference.yaml`。 |
 | [`fs-tools/`](fs-tools/) | 16 核单档 EROFS 打包器、`HMFS` UAPI `ioctl` 头文件与 C 辅助工具。 |
 | [`harness/`](harness/) | 默认运行在 `--dry-run` 模式的单子系统 `MS_BIND` 热挂载调试工具。 |
-| [`tests/`](tests/) | 单元测试集 `test_builder.py`、`test_catalog_ssot.py`（仓库卫生门禁由 `PaeoniaOS/.github` 统一提供）。 |
+| [`tests/`](tests/) | 单元测试 `test_builder.py`、`test_catalog_ssot.py`（卫生门禁见 `.github`）。 |
 
 <details>
 <summary>命令契约、外部工具致谢与脚本规范</summary>
