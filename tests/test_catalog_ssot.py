@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from uniohos_builder import catalog_loader, validator, ws, yaml_loader
+from uniohos_builder import catalog_loader, validator, ws, ws_validation, yaml_loader
 
 ROOT = Path(__file__).resolve().parents[1]
 REF_YAML = ROOT / "examples" / "dijun-reference.yaml"
@@ -103,13 +103,14 @@ class TestCatalogSSOTAndSafety(unittest.TestCase):
 
     def test_sibling_discovery_when_devices_repo_present(self) -> None:
         sibling = ROOT.parent / "devices" / "catalog" / "devices.json"
-        if sibling.is_file():
-            with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop(catalog_loader.ENV_CATALOG_VAR, None)
-                cat, pub, src = catalog_loader.load_ws_catalog()
-                self.assertTrue(src.startswith("sibling:"))
-                self.assertEqual(len(cat), 15)
-                self.assertIn("hisilicon-charlotte", pub)
+        if not sibling.is_file():
+            self.skipTest("sibling PaeoniaOS/devices catalog not present in single-repo checkout")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(catalog_loader.ENV_CATALOG_VAR, None)
+            cat, pub, src = catalog_loader.load_ws_catalog()
+            self.assertTrue(src.startswith("sibling:"))
+            self.assertEqual(len(cat), 15)
+            self.assertIn("hisilicon-charlotte", pub)
 
     def test_rejects_symlink_and_malformed_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -122,14 +123,18 @@ class TestCatalogSSOTAndSafety(unittest.TestCase):
             with self.assertRaises(ValueError):
                 catalog_loader.load_ws_catalog(link)
 
-            # Symlink parent directory also rejected
+            # Unbounded external path under a symlinked parent dir (e.g. /var -> /private/var) is allowed when target is regular
             real_dir = tmp / "real_dir"
             real_dir.mkdir()
             (real_dir / "devices.json").write_text(json.dumps(_sample_catalog_with_upstream()), encoding="utf-8")
             link_dir = tmp / "link_dir"
             os.symlink(real_dir, link_dir)
+            cat_via_link_dir, _, _ = catalog_loader.load_ws_catalog(link_dir / "devices.json")
+            self.assertIn("demo/board", cat_via_link_dir)
+
+            # Bounded root check MUST reject any symlink ancestor inside root
             with self.assertRaises(ValueError):
-                catalog_loader.load_ws_catalog(link_dir / "devices.json")
+                ws_validation._reject_symlink_path(link_dir / "devices.json", label="bounded", root=tmp)
 
             # Malformed JSON rejected
             bad = tmp / "bad.json"
@@ -185,15 +190,94 @@ class TestCatalogSSOTAndSafety(unittest.TestCase):
         bad_cases = [
             {"org": "ext", "repo": "r", "url": "http://github.com/ext/r"},
             {"org": "ext", "repo": "r", "url": "https://github.com/ext/r\nmalicious"},
-            {"org": "PaeoniaOS", "repo": "paeonia-store", "url": "https://github.com/PaeoniaOS/paeonia-store"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ExampleOrg/demo-firmware.git/"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ExampleOrg/demo-overlay.git"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ExampleOrg/demo-private/"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ExampleOrg/demo-dev.git/"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ExampleOrg/qualcomm-common.git/"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ExampleOrg/demo%2dfirmware/"},
+            {"org": "ext", "repo": "demo-firmware", "url": "https://github.com/ext/public-repo"},
             {"org": "ext", "repo": "r", "url": "https://github.com/ext/r", "ref": "-flag"},
             {"org": "ext", "repo": "r", "url": "https://github.com/ext/r", "notes": "bad \u00b7 middot"},
+            {"org": "ext", "repo": "r", "url": "https://github.com/ext/r", "notes": "bad\x07ctrl"},
         ]
         for bad_ext in bad_cases:
             rec = copy.deepcopy(base)
             rec["soc"]["external_upstream"] = bad_ext
             errs = validator.validate_device_recipe(rec)
             self.assertTrue(errs, f"Expected validation error for {bad_ext!r}")
+
+    def test_device_yaml_symlink_and_external_upstream_guards(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            base_yaml = REF_YAML.read_text(encoding="utf-8")
+            real_yaml = tmp / "device.yaml"
+            real_yaml.write_text(base_yaml, encoding="utf-8")
+
+            # Direct symlink --device-yaml rejected
+            sym_yaml = tmp / "link.yaml"
+            os.symlink(real_yaml, sym_yaml)
+            with self.assertRaises(ValueError):
+                catalog_loader.resolve_spec_from_yaml(str(sym_yaml), "PaeoniaOS-Devices", frozenset({"xiaomi-xring-o1"}))
+
+            # Regular YAML under symlinked external ancestor dir allowed (P2-6 /var -> /private/var)
+            real_dir = tmp / "real_dir"
+            real_dir.mkdir()
+            (real_dir / "device.yaml").write_text(base_yaml, encoding="utf-8")
+            sym_dir = tmp / "sym_dir"
+            os.symlink(real_dir, sym_dir)
+            ok_spec = catalog_loader.resolve_spec_from_yaml(
+                str(sym_dir / "device.yaml"), "PaeoniaOS-Devices", frozenset({"xiaomi-xring-o1"})
+            )
+            self.assertEqual(ok_spec["device_key"], "xiaomi/dijun")
+
+            # Non-dict and malicious external_upstream in device.yaml MUST raise ValueError
+            bad_snippets = [
+                '  external_upstream: "not-a-dict"\n',
+                "  external_upstream:\n    - list-item\n",
+                "  external_upstream:\n    org: ExampleOrg\n    repo: demo\n    url: https://github.com/ExampleOrg/demo-firmware.git/\n",
+                "  external_upstream:\n    org: ExampleOrg\n    repo: demo\n    url: https://github.com/ExampleOrg/qualcomm-common.git/\n",
+                "  external_upstream:\n    org: ExampleOrg\n    repo: demo\n    url: http://github.com/ExampleOrg/demo\n",
+            ]
+            for idx, snippet in enumerate(bad_snippets):
+                mutated = base_yaml.replace("  kernel_repo:", snippet + "  kernel_repo:", 1)
+                self.assertNotEqual(mutated, base_yaml)
+                bad_yaml = tmp / f"bad_ext_{idx}.yaml"
+                bad_yaml.write_text(mutated, encoding="utf-8")
+                with self.assertRaises(ValueError, msg=f"Expected rejection for snippet {idx}"):
+                    catalog_loader.resolve_spec_from_yaml(str(bad_yaml), "PaeoniaOS-Devices", frozenset({"xiaomi-xring-o1"}))
+
+    def test_lazy_ws_import_survives_broken_catalog_env(self) -> None:
+        env = dict(os.environ)
+        env[catalog_loader.ENV_CATALOG_VAR] = "/nonexistent/paeonia-broken-catalog.json"
+
+        proc_import = subprocess.run(
+            [sys.executable, "-O", "-B", "-c", "import uniohos_builder.ws; print('IMPORT_OK')"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_import.returncode, 0, proc_import.stderr)
+        self.assertIn("IMPORT_OK", proc_import.stdout)
+
+        proc_help = subprocess.run(
+            [sys.executable, "-O", "-B", "-m", "uniohos_builder", "ws-init", "--help"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_help.returncode, 0, proc_help.stderr)
+        self.assertIn("--catalog", proc_help.stdout)
+
+        # Compatibility lazy attributes resolve when catalog is valid; unknown attr raises AttributeError
+        self.assertIn("xiaomi/dijun", ws.DEVICE_CATALOG)
+        self.assertIn("xiaomi-xring-o1", ws.PUBLIC_SOC_FAMILIES)
+        with self.assertRaises(AttributeError):
+            getattr(ws, "NO_SUCH_COMPAT_ATTR")
 
     def test_help_text_cleaned_and_pep420_no_init(self) -> None:
         self.assertFalse((ROOT / "uniohos_builder" / "__init__.py").exists())
