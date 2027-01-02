@@ -9,6 +9,8 @@ import os
 import re
 from typing import Any
 
+from .ws_validation import validate_external_upstream
+
 
 def default_schema_path() -> str:
     return os.path.join(
@@ -46,6 +48,8 @@ def _validate_node(data: Any, schema: dict[str, Any], path: str, errors: list[st
         if not isinstance(data, str):
             errors.append(f"{path}: expected string, got {type(data).__name__}")
             return
+        if "minLength" in schema and len(data) < int(schema["minLength"]):
+            errors.append(f"{path}: string shorter than minLength {schema['minLength']}")
         if "const" in schema and data != schema["const"]:
             errors.append(f"{path}: must equal {schema['const']!r} (got {data!r})")
         if "enum" in schema and data not in schema["enum"]:
@@ -101,12 +105,42 @@ def _is_dangerous_unpacker_subcommand(norm: str) -> bool:
     return any(p in norm for p in _DANGEROUS_SUBCMD_PHRASES) or bool(_DANGEROUS_SUBCMD_WORD_RE.search(norm))
 
 
+def _validate_unpacker_subcommands(recipe: dict[str, Any], errors: list[str]) -> None:
+    unpacker = recipe.get("unpacker")
+    if unpacker not in (None, "native", "haucet-readonly"):
+        return
+    subcmds = recipe.get("unpacker_subcommands", [])
+    if not isinstance(subcmds, list):
+        return
+    is_haucet = unpacker == "haucet-readonly"
+    allowed = _HAUCET_ALLOWED_SUBCOMMANDS if is_haucet else _NATIVE_ALLOWED_SUBCOMMANDS
+    mode = "haucet-readonly" if is_haucet else "native"
+    for idx, raw_cmd in enumerate(subcmds):
+        if not isinstance(raw_cmd, str):
+            continue
+        norm = " ".join(raw_cmd.strip().lower().split())
+        if _is_dangerous_unpacker_subcommand(norm):
+            errors.append(
+                f"$.unpacker_subcommands[{idx}]: '{mode}' strictly rejects {raw_cmd!r} "
+                f"(read-only allowlist only: {sorted(allowed)})"
+            )
+        elif norm not in allowed:
+            errors.append(
+                f"$.unpacker_subcommands[{idx}]: {raw_cmd!r} is outside {mode} read-only allowlist "
+                f"{sorted(allowed)}"
+            )
+
+
 def validate_device_recipe(recipe: dict[str, Any], schema_path: str | None = None) -> list[str]:
     spath = schema_path or default_schema_path()
     with open(spath, "r", encoding="utf-8") as fh:
         schema = json.load(fh)
     errors: list[str] = []
     _validate_node(recipe, schema, "$", errors)
+
+    soc_obj = recipe.get("soc")
+    if isinstance(soc_obj, dict) and "external_upstream" in soc_obj:
+        errors.extend(validate_external_upstream(soc_obj["external_upstream"], "$.soc"))
 
     top_layer = recipe.get("top_layer")
     unpacker = recipe.get("unpacker")
@@ -139,40 +173,7 @@ def validate_device_recipe(recipe: dict[str, Any], schema_path: str | None = Non
                 "$.sidecar.services: top_layer 'ohos-oss' requires empty sidecar.services ([])"
             )
 
-    if unpacker == "haucet-readonly":
-        subcmds = recipe.get("unpacker_subcommands", [])
-        if isinstance(subcmds, list):
-            for idx, raw_cmd in enumerate(subcmds):
-                if not isinstance(raw_cmd, str):
-                    continue
-                norm = " ".join(raw_cmd.strip().lower().split())
-                if _is_dangerous_unpacker_subcommand(norm):
-                    errors.append(
-                        f"$.unpacker_subcommands[{idx}]: 'haucet-readonly' strictly rejects {raw_cmd!r} "
-                        "(read-only allowlist only: online/unpack/partition-info/oeminfo/entropy)"
-                    )
-                elif norm not in _HAUCET_ALLOWED_SUBCOMMANDS:
-                    errors.append(
-                        f"$.unpacker_subcommands[{idx}]: {raw_cmd!r} is outside read-only allowlist "
-                        f"{sorted(_HAUCET_ALLOWED_SUBCOMMANDS)}"
-                    )
-    elif unpacker in (None, "native"):
-        subcmds = recipe.get("unpacker_subcommands", [])
-        if isinstance(subcmds, list):
-            for idx, raw_cmd in enumerate(subcmds):
-                if not isinstance(raw_cmd, str):
-                    continue
-                norm = " ".join(raw_cmd.strip().lower().split())
-                if _is_dangerous_unpacker_subcommand(norm):
-                    errors.append(
-                        f"$.unpacker_subcommands[{idx}]: 'native' strictly rejects dangerous write/flash command {raw_cmd!r} "
-                        f"(read-only allowlist only: {sorted(_NATIVE_ALLOWED_SUBCOMMANDS)})"
-                    )
-                elif norm not in _NATIVE_ALLOWED_SUBCOMMANDS:
-                    errors.append(
-                        f"$.unpacker_subcommands[{idx}]: {raw_cmd!r} is outside native read-only allowlist "
-                        f"{sorted(_NATIVE_ALLOWED_SUBCOMMANDS)}"
-                    )
+    _validate_unpacker_subcommands(recipe, errors)
 
     if recipe.get("engineering_stage") == "stage-4":
         selinux = recipe.get("selinux", {})

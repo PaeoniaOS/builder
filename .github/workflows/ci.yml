@@ -47,13 +47,13 @@ jobs:
           PY
       - name: Run Builder Unit Tests & CLI Verification
         run: |
-          python3 -m unittest discover -s tests -v
-          python3 -m uniohos_builder validate-device examples/dijun-reference.yaml
-          python3 -m uniohos_builder open-base-info
-          python3 -m uniohos_builder ohos-plan --arch arm64 --dry-run
-          python3 -m uniohos_builder byof-plan --device examples/dijun-reference.yaml --dry-run
-          python3 -m uniohos_builder ws-init --list-devices
-          python3 -m uniohos_builder ws-init --device xiaomi/dijun --layout ohos-symlink --dry-run
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m unittest discover -s tests -v
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m uniohos_builder validate-device examples/dijun-reference.yaml
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m uniohos_builder open-base-info
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m uniohos_builder ohos-plan --arch arm64 --dry-run
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m uniohos_builder byof-plan --device examples/dijun-reference.yaml --dry-run
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m uniohos_builder ws-init --list-devices
+          PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m uniohos_builder ws-init --device xiaomi/dijun --layout ohos-symlink --dry-run
           sh -n harness/hotbind_test_harness.sh
           sh harness/hotbind_test_harness.sh --help >/dev/null
           sh harness/hotbind_test_harness.sh --dry-run
