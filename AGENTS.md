@@ -6,16 +6,16 @@
 - **Scope**: Tooling and source components for porting; **not** a standalone operating system, with **zero** vendor closed-source images, firmware, or proprietary binaries committed.
 
 ## 2. Directory Ownership & Key Symbols
-- `uniohos_builder/`: stdlib CLI (`cli.py`, `ws.py`, `validator.py`, `yaml_loader.py`).
-- `schemas/device.schema.json`, `examples/dijun-reference.yaml`, `ohos-port-patches/`.
+- `uniohos_builder/`: stdlib PEP 420 namespace package (`cli.py`, `ws.py`, `ws_validation.py`, `ws_executor.py`, `catalog_loader.py`, `validator.py`, `yaml_loader.py`; zero `__init__.py`, zero bare `assert`).
+- `schemas/device.schema.json` (authoritative schema incl. `"tv"` and optional `soc.external_upstream`), `schemas/devices.snapshot.json` (offline fallback snapshot), `examples/dijun-reference.yaml`, `ohos-port-patches/`.
 - `fs-tools/`: `tools/erofs_v2_64k_packer.py`, `tools/dijun_fs_v2_tool.c`, `tests/test_fs_v2_suite.c`.
-- `harness/hotbind_test_harness.sh`, `tests/test_builder.py`, `scripts/check_hygiene.py`.
+- `harness/hotbind_test_harness.sh`, `tests/test_builder.py`, `tests/test_catalog_ssot.py`, `scripts/check_hygiene.py`.
 
 ## 3. Clean-Container Verified Commands & CI Boundary
 ```bash
 python3 scripts/check_hygiene.py
-python3 -m unittest discover -s tests -v
-python3 -m unittest discover -s fs-tools/tests -v
+PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m unittest discover -s fs-tools/tests -v
 sh harness/hotbind_test_harness.sh --dry-run
 ```
 - **CI Verifies**: hygiene, pyproject.toml entrypoints, tests/test_builder.py planner/schema unit tests, harness --dry-run, fs-tools Python syntax/unit tests, and fs-tools C suite checks.

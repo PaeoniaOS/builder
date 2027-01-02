@@ -24,5 +24,6 @@ paeonia-builder = "uniohos_builder.cli:main"
 paeonia-ws = "uniohos_builder.ws:main"
 uniohos-builder = "uniohos_builder.cli:main"
 
-[tool.setuptools]
-packages = ["uniohos_builder"]
+[tool.setuptools.packages.find]
+include = ["uniohos_builder*"]
+namespaces = true

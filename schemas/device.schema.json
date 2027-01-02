@@ -42,7 +42,24 @@
         "bsp_repo": { "type": "string" },
         "bsp_profile": { "type": "string" },
         "device_overlay_repo": { "type": "string" },
-        "kernel_repo": { "type": "string" }
+        "kernel_repo": { "type": "string" },
+        "external_upstream": {
+          "type": "object",
+          "required": ["org", "repo", "url"],
+          "properties": {
+            "org": { "type": "string", "minLength": 1 },
+            "repo": { "type": "string", "minLength": 1 },
+            "url": {
+              "type": "string",
+              "pattern": "^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+$"
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+            },
+            "notes": { "type": "string" }
+          }
+        }
       }
     },
     "compatibility": {
