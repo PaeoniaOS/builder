@@ -8,17 +8,19 @@ import os
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 _IDENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _LOWER_PART_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 _REF_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 _HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _FQDN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$")
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _CTRL_OR_WS_RE = re.compile(r"[\s\x00-\x1f\x7f]")
 _DRIVE_RE = re.compile(r"^[A-Za-z]:")
 _MIDDLE_DOTS = ("\u00b7", "\u30fb")
-_FORBIDDEN_PRIVATE_SLUGS = ("paeonia-store", "paeonia-installer")
+_PRIVATE_REPO_SUFFIXES = ("-firmware", "-overlay", "-private", "-dev")
+_PRIVATE_REPO_NAMES = frozenset({"qualcomm-common"})
 
 
 def _validate_repo_name(value: str, label: str = "repo_name") -> str:
@@ -137,13 +139,61 @@ def _validate_remote_base(remote_base: str) -> str:
     )
 
 
-def _reject_symlink_path(path: Path, label: str = "path") -> Path:
+def _is_private_repo_segment(segment: str) -> bool:
+    clean = segment.strip().lower()
+    while clean.endswith(".git"):
+        clean = clean[:-4]
+    if not clean:
+        return False
+    return clean in _PRIVATE_REPO_NAMES or clean.endswith(_PRIVATE_REPO_SUFFIXES)
+
+
+def _url_references_private_repo(parsed_path: str) -> bool:
+    norm_path = parsed_path.lower().rstrip("/")
+    if norm_path.endswith(".git"):
+        norm_path = norm_path[:-4]
+    segments = [seg for seg in norm_path.split("/") if seg]
+    return any(_is_private_repo_segment(seg) for seg in segments)
+
+
+def _relative_parts_within_root(root: Path, path: Path, label: str) -> tuple[Path, Path]:
+    root_lex = Path(os.path.abspath(str(root)))
+    root_res = root.resolve(strict=False)
+    if path.is_absolute():
+        cand_lex = Path(os.path.normpath(os.path.abspath(str(path))))
+        for base in (root_res, root_lex):
+            try:
+                return root_res, cand_lex.relative_to(base)
+            except ValueError:
+                continue
+        raise ValueError(f"{label} escapes root {root_res}: {path}")
+    cand_lex = Path(os.path.normpath(str(root_res / path)))
+    try:
+        return root_res, cand_lex.relative_to(root_res)
+    except ValueError as exc:
+        raise ValueError(f"{label} escapes root {root_res}: {path}") from exc
+
+
+def _reject_symlink_path(path: Path, label: str = "path", *, root: Path | None = None) -> Path:
+    if "\x00" in str(path):
+        raise ValueError(f"NUL byte forbidden in {label}: {path!r}")
+    if root is not None:
+        root_res, rel = _relative_parts_within_root(root, path, label)
+        cur = root_res
+        for part in rel.parts:
+            if part in ("", ".", ".."):
+                raise ValueError(f"Unsafe path component in {label}: {path}")
+            cur = cur / part
+            if cur.is_symlink():
+                raise ValueError(f"Symlink component rejected in {label}: {cur}")
+        try:
+            cur.resolve(strict=False).relative_to(root_res)
+        except ValueError as exc:
+            raise ValueError(f"{label} escapes root {root_res}: {path}") from exc
+        return cur
     raw = Path(os.path.abspath(str(path)))
-    cur = Path(raw.anchor)
-    for part in raw.parts[1:]:
-        cur = cur / part
-        if cur.is_symlink():
-            raise ValueError(f"Symlink component rejected in {label}: {cur}")
+    if raw.is_symlink():
+        raise ValueError(f"Symlink target rejected in {label}: {raw}")
     return raw
 
 
@@ -186,30 +236,59 @@ def validate_external_upstream(obj: Any, context: str = "soc") -> list[str]:
         errors.append(f"{context}.external_upstream: unexpected keys {extra}")
     for key in ("org", "repo"):
         val = obj.get(key)
-        if not isinstance(val, str) or not val.strip() or _CTRL_OR_WS_RE.search(val):
-            errors.append(f"{context}.external_upstream.{key}: must be a non-empty token")
-        elif any(priv in val.lower() for priv in _FORBIDDEN_PRIVATE_SLUGS):
-            errors.append(f"{context}.external_upstream.{key}: references forbidden private repository")
+        if (
+            not isinstance(val, str)
+            or not val.strip()
+            or _CTRL_OR_WS_RE.search(val)
+            or any(ch in val for ch in _MIDDLE_DOTS)
+            or "/" in val
+            or "\\" in val
+            or ".." in val
+        ):
+            errors.append(f"{context}.external_upstream.{key}: must be a clean non-empty token")
+        elif key == "repo" and _is_private_repo_segment(val):
+            errors.append(f"{context}.external_upstream.{key}: references private/firmware repository")
     url = obj.get("url")
-    if not isinstance(url, str) or not url or _CTRL_OR_WS_RE.search(url):
+    if (
+        not isinstance(url, str)
+        or not url
+        or _CTRL_OR_WS_RE.search(url)
+        or any(ch in url for ch in _MIDDLE_DOTS)
+        or "\\" in url
+        or "?" in url
+        or "#" in url
+    ):
         errors.append(f"{context}.external_upstream.url: must be a clean https:// URL string")
     else:
         parsed = urlsplit(url)
+        decoded_path = unquote(parsed.path)
         if parsed.scheme != "https" or not parsed.hostname or not _FQDN_RE.match(parsed.hostname):
             errors.append(f"{context}.external_upstream.url: must use https:// with a valid hostname")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             errors.append(f"{context}.external_upstream.url: must not contain credentials, query, or fragment")
-        if not parsed.path or parsed.path == "/" or ".." in parsed.path.split("/"):
+        if (
+            not decoded_path
+            or decoded_path.rstrip("/") == ""
+            or ".." in parsed.path.split("/")
+            or ".." in decoded_path.split("/")
+        ):
             errors.append(f"{context}.external_upstream.url: invalid URL path")
-        low = url.lower()
-        if any(priv in low for priv in _FORBIDDEN_PRIVATE_SLUGS) or low.endswith("-firmware"):
+        if _url_references_private_repo(decoded_path):
             errors.append(f"{context}.external_upstream.url: must not reference private/firmware repository")
     if "ref" in obj:
         ref = obj["ref"]
-        if not isinstance(ref, str) or not _REF_NAME_RE.match(ref) or ".." in ref or "//" in ref or ref.endswith("/"):
+        if (
+            not isinstance(ref, str)
+            or not _REF_NAME_RE.match(ref)
+            or any(ch in ref for ch in _MIDDLE_DOTS)
+            or ".." in ref
+            or "//" in ref
+            or "@{" in ref
+            or ref.endswith(("/", ".", ".lock"))
+        ):
             errors.append(f"{context}.external_upstream.ref: invalid ref {ref!r}")
     if "notes" in obj:
         notes = obj["notes"]
-        if not isinstance(notes, str) or any(ch in notes for ch in _MIDDLE_DOTS):
-            errors.append(f"{context}.external_upstream.notes: must be a string without middle dots")
+        if not isinstance(notes, str) or _CTRL_RE.search(notes) or any(ch in notes for ch in _MIDDLE_DOTS):
+            errors.append(f"{context}.external_upstream.notes: must be a clean string without control chars or middle dots")
     return errors

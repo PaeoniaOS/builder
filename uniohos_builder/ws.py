@@ -44,8 +44,13 @@ BASE_REPO_NAMES: tuple[str, ...] = (
     "mesa-ohos",
 )
 
-# Module-level compatibility views populated dynamically from SSOT devices.json.
-DEVICE_CATALOG, PUBLIC_SOC_FAMILIES, _DEFAULT_CATALOG_SOURCE = load_ws_catalog()
+def __getattr__(name: str) -> Any:
+    """Lazily expose compatibility catalog views without failing at import time."""
+    if name == "DEVICE_CATALOG":
+        return get_device_catalog()
+    if name == "PUBLIC_SOC_FAMILIES":
+        return get_public_soc_families()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _plan_symlinks(

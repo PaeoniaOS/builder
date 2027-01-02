@@ -56,7 +56,12 @@ def resolve_catalog_source(catalog_path: str | Path | None = None) -> tuple[Path
 
 
 def _read_catalog_json(path: Path, source_kind: str) -> dict[str, Any]:
-    safe = _reject_symlink_path(path, label=f"catalog({source_kind})")
+    bound_root: Path | None = None
+    if source_kind == "snapshot":
+        bound_root = _repo_root()
+    elif source_kind == "sibling":
+        bound_root = path.parents[1]
+    safe = _reject_symlink_path(path, label=f"catalog({source_kind})", root=bound_root)
     if not safe.is_file():
         raise ValueError(f"Device catalog not found ({source_kind}): {safe}")
     try:
@@ -245,7 +250,12 @@ def resolve_spec_from_yaml(
     devices_org: str,
     public_families: frozenset[str],
 ) -> dict[str, Any]:
-    recipe = load_recipe(device_yaml_path)
+    if not isinstance(device_yaml_path, str) or not device_yaml_path.strip() or "\x00" in device_yaml_path:
+        raise ValueError(f"Invalid --device-yaml path: {device_yaml_path!r}")
+    safe_yaml = _reject_symlink_path(Path(device_yaml_path), label="device_yaml")
+    if not safe_yaml.is_file():
+        raise ValueError(f"Device YAML not found: {safe_yaml}")
+    recipe = load_recipe(str(safe_yaml))
     dev = recipe.get("device")
     soc = recipe.get("soc")
     if not isinstance(dev, dict) or not isinstance(soc, dict):
@@ -281,6 +291,9 @@ def resolve_spec_from_yaml(
         "device_overlay": _validate_repo_slug(str(soc.get("device_overlay_repo") or f"{devices_org}/{vendor}-{codename}-overlay"), devices_org, "soc.device_overlay_repo"),
         "device_firmware": _validate_repo_slug(str(soc.get("device_firmware_repo") or f"{devices_org}/{vendor}-{codename}-firmware"), devices_org, "soc.device_firmware_repo"),
     }
-    if isinstance(soc.get("external_upstream"), dict):
+    if "external_upstream" in soc:
+        errs = validate_external_upstream(soc["external_upstream"], "device_yaml.soc")
+        if errs:
+            raise ValueError("; ".join(errs))
         spec["external_upstream"] = soc["external_upstream"]
     return spec
