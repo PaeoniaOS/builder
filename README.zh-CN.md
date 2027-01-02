@@ -35,7 +35,7 @@
 | [`examples/`](examples/) | 供本地联调与自检使用的参考配方 `dijun-reference.yaml`。 |
 | [`fs-tools/`](fs-tools/) | 16 核单档 EROFS 打包器、`HMFS` UAPI `ioctl` 头文件与 C 辅助工具。 |
 | [`harness/`](harness/) | 默认运行在 `--dry-run` 模式的单子系统 `MS_BIND` 热挂载调试工具。 |
-| [`tests/`](tests/)、[`scripts/`](scripts/) | 单元测试集 `test_builder.py` 与仓库卫生检查脚本 `check_hygiene.py`。 |
+| [`tests/`](tests/) | 单元测试集 `test_builder.py`、`test_catalog_ssot.py`（仓库卫生门禁由 `PaeoniaOS/.github` 统一提供）。 |
 
 <details>
 <summary>命令契约、外部工具致谢与脚本规范</summary>
@@ -71,7 +71,7 @@ paeonia-builder ws-init --device xiaomi/dijun --layout ohos-symlink --dry-run
 sh harness/hotbind_test_harness.sh --dry-run
 python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s fs-tools/tests -v
-python3 scripts/check_hygiene.py
+PYTHONDONTWRITEBYTECODE=1 python3 -O -B ../.github/scripts/hygiene_gate.py --root . --profile default
 ```
 
 ## 参考资料与致谢

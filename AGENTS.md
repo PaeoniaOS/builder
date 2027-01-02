@@ -9,11 +9,11 @@
 - `uniohos_builder/`: stdlib PEP 420 namespace package (`cli.py`, `ws.py`, `ws_validation.py`, `ws_executor.py`, `catalog_loader.py`, `validator.py`, `yaml_loader.py`; zero `__init__.py`, zero bare `assert`).
 - `schemas/device.schema.json` (authoritative schema incl. `"tv"` and optional `soc.external_upstream`), `schemas/devices.snapshot.json` (offline fallback snapshot), `examples/dijun-reference.yaml`, `ohos-port-patches/`.
 - `fs-tools/`: `tools/erofs_v2_64k_packer.py`, `tools/dijun_fs_v2_tool.c`, `tests/test_fs_v2_suite.c`.
-- `harness/hotbind_test_harness.sh`, `tests/test_builder.py`, `tests/test_catalog_ssot.py`, `scripts/check_hygiene.py`.
+- `harness/hotbind_test_harness.sh`, `tests/test_builder.py`, `tests/test_catalog_ssot.py`.
 
 ## 3. Clean-Container Verified Commands & CI Boundary
 ```bash
-python3 scripts/check_hygiene.py
+PYTHONDONTWRITEBYTECODE=1 python3 -O -B ../.github/scripts/hygiene_gate.py --root . --profile default
 PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m unittest discover -s tests -v
 PYTHONDONTWRITEBYTECODE=1 python3 -O -B -m unittest discover -s fs-tools/tests -v
 sh harness/hotbind_test_harness.sh --dry-run

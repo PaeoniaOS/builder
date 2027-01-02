@@ -35,7 +35,7 @@ Device recipe validator, Route A and local BYOF planners, EROFS/HMFS tooling, an
 | [`examples/`](examples/) | Reference device manifest (`dijun-reference.yaml`) for local testing. |
 | [`fs-tools/`](fs-tools/) | 16-worker EROFS packer (`64 KiB` cluster, hot code kept uncompressed), `HMFS` headers, and C helpers. |
 | [`harness/`](harness/) | Single-subsystem `MS_BIND` hot-mount debugging tool defaulting strictly to `--dry-run`. |
-| [`tests/`](tests/), [`scripts/`](scripts/) | Unit test suite (`test_builder.py`) and repository hygiene check (`check_hygiene.py`). |
+| [`tests/`](tests/) | Unit test suite (`test_builder.py`, `test_catalog_ssot.py`); repo hygiene is enforced by `PaeoniaOS/.github`. |
 
 <details>
 <summary>CLI contracts, container references, and external tools</summary>
@@ -71,7 +71,7 @@ paeonia-builder ws-init --device xiaomi/dijun --layout ohos-symlink --dry-run
 sh harness/hotbind_test_harness.sh --dry-run
 python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s fs-tools/tests -v
-python3 scripts/check_hygiene.py
+PYTHONDONTWRITEBYTECODE=1 python3 -O -B ../.github/scripts/hygiene_gate.py --root . --profile default
 ```
 
 ## References & Credits
